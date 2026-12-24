@@ -1,0 +1,210 @@
+:root {
+  --bg: #1e1e1e;
+  --bg-elevated: #252526;
+  --bg-toolbar: #2d2d30;
+  --bg-hover: #3e3e42;
+  --border: #3c3c3c;
+  --text: #d4d4d4;
+  --text-muted: #9da0a6;
+  --accent: #0e639c;
+  --accent-hover: #1177bb;
+  --accent-text: #ffffff;
+  --error: #f48771;
+  --success: #89d185;
+  --warning: #e2c08d;
+  --output-height: 34vh;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 "Segoe UI", "Segoe WPC", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 12px;
+  background: var(--bg-toolbar);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.run-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.run-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.run-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.run-button .icon {
+  font-size: 11px;
+}
+
+.run-button .shortcut {
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.language-select {
+  height: 30px;
+  min-width: 150px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.language-select:hover,
+.language-select:focus {
+  border-color: var(--accent-hover);
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.status {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status.running {
+  color: var(--warning);
+}
+
+.status.success {
+  color: var(--success);
+}
+
+.status.error {
+  color: var(--error);
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor {
+  position: relative;
+  flex: 1;
+  min-height: 80px;
+  background: var(--bg);
+}
+
+.splitter {
+  height: 5px;
+  background: var(--border);
+  cursor: row-resize;
+  flex-shrink: 0;
+  transition: background 0.12s ease;
+}
+
+.splitter:hover,
+.splitter.dragging {
+  background: var(--accent-hover);
+}
+
+.output-panel {
+  display: flex;
+  flex-direction: column;
+  height: var(--output-height);
+  min-height: 60px;
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+}
+
+.output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.output-header button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.output-header button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.terminal-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px 12px;
+  background: var(--bg);
+}
+
+.terminal-screen .xterm {
+  width: 100%;
+  height: 100%;
+}
+

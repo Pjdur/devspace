@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web IDE</title>
+  <link rel="stylesheet" href="/stylesheets/style.css">
+  <link rel="stylesheet" href="/xterm/css/xterm.css">
+</head>
+<body>
+  <div class="app">
+    <header class="toolbar">
+      <button id="run-button" class="run-button" type="button">
+        <span class="icon">&#9654;</span>
+        <span>Run</span>
+        <span class="shortcut">Ctrl+Enter</span>
+      </button>
+      <select id="language-select" class="language-select" aria-label="Language">
+        <option value="javascript">JavaScript</option>
+        <option value="python">Python</option>
+        <option value="rust">Rust</option>
+        <option value="go">Go</option>
+      </select>
+      <div class="spacer"></div>
+      <span id="status" class="status"></span>
+    </header>
+
+    <main class="workspace">
+      <div id="editor" class="editor"></div>
+      <div id="splitter" class="splitter" role="separator" aria-orientation="horizontal"></div>
+      <section class="output-panel" aria-label="Terminal">
+        <div class="output-header">
+          <span>Terminal</span>
+          <button id="clear-output" type="button">Clear</button>
+        </div>
+        <div id="terminal" class="terminal-screen" aria-label="Terminal input and output"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/xterm/lib/xterm.js"></script>
+  <script src="/xterm-fit/lib/addon-fit.js"></script>
+  <script src="/monaco/vs/loader.js"></script>
+  <script>
+    const monacoBaseUrl = new URL('/monaco/', window.location.origin).toString();
+    window.MonacoEnvironment = {
+      getWorkerUrl: function () {
+        const workerMainUrl = new URL('vs/base/worker/workerMain.js', monacoBaseUrl).toString();
+        const bootstrap = "globalThis.MonacoEnvironment = { baseUrl: '" + monacoBaseUrl +
+          "' }; importScripts('" + workerMainUrl + "');";
+        return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(bootstrap);
+      }
+    };
+
+    require.config({
+      paths: { vs: '/monaco/vs' }
+    });
+
+    require(['vs/editor/editor.main'], function () {
+      const LANGUAGE_INFO = {
+        javascript: {
+          monacoId: 'javascript',
+          template: 'console.log("Hello from JavaScript!");\n'
+        },
+        python: {
+          monacoId: 'python',
+          template: 'print("Hello from Python!")\n'
+        },
+        rust: {
+          monacoId: 'rust',
+          template: 'fn main() {\n    println!("Hello from Rust!");\n}\n'
+        },
+        go: {
+          monacoId: 'go',
+          template: 'package main\n\nimport "fmt"\n\nfunc main() {\n    fmt.Println("Hello from Go!")\n}\n'
+        }
+      };
+
+      const runButton = document.getElementById('run-button');
+      const languageSelect = document.getElementById('language-select');
+      const statusEl = document.getElementById('status');
+      const terminalElement = document.getElementById('terminal');
+      const clearButton = document.getElementById('clear-output');
+      const terminalPanel = document.querySelector('.output-panel');
+      const splitter = document.getElementById('splitter');
+
+      const models = {};
+      for (const [language, info] of Object.entries(LANGUAGE_INFO)) {
+        models[language] = monaco.editor.createModel(info.template, info.monacoId);
+      }
+
+      const savedLanguage = localStorage.getItem('ide.language');
+      const initialLanguage = savedLanguage && LANGUAGE_INFO[savedLanguage] ? savedLanguage : 'javascript';
+      languageSelect.value = initialLanguage;
+
+      monaco.editor.defineTheme('ide-dark', {
+        base: 'vs-dark',
+        inherit: true,
+        rules: [],
+        colors: {
+          'editor.background': '#1e1e1e',
+          'editor.foreground': '#d4d4d4',
+          'editorGutter.background': '#1e1e1e',
+          'editorLineNumber.foreground': '#858585',
+          'editorLineNumber.activeForeground': '#c6c6c6',
+          'editor.lineHighlightBackground': '#ffffff08',
+          'editor.selectionBackground': '#264f78',
+          'editorCursor.foreground': '#aeafad'
+        }
+      });
+
+      const editor = monaco.editor.create(document.getElementById('editor'), {
+        model: models[initialLanguage],
+        theme: 'ide-dark',
+        automaticLayout: true,
+        fontSize: 14,
+        fontFamily: '"Cascadia Code", Consolas, "Courier New", monospace',
+        lineHeight: 21,
+        lineNumbers: 'on',
+        renderLineHighlight: 'line',
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        wordWrap: 'on',
+        tabSize: 4,
+        padding: { top: 10 }
+      });
+
+      const terminal = new Terminal({
+        cursorBlink: true,
+        convertEol: true,
+        fontFamily: '"Cascadia Code", Consolas, "Courier New", monospace',
+        fontSize: 13,
+        scrollback: 5000,
+        theme: {
+          background: '#1e1e1e',
+          foreground: '#d4d4d4',
+          cursor: '#aeafad',
+          selectionBackground: '#264f78',
+          black: '#1e1e1e',
+          red: '#f48771',
+          green: '#89d185',
+          yellow: '#e2c08d',
+          blue: '#569cd6',
+          magenta: '#c586c0',
+          cyan: '#4ec9b0',
+          white: '#d4d4d4',
+          brightBlack: '#808080',
+          brightRed: '#f48771',
+          brightGreen: '#89d185',
+          brightYellow: '#e2c08d',
+          brightBlue: '#569cd6',
+          brightMagenta: '#c586c0',
+          brightCyan: '#4ec9b0',
+          brightWhite: '#ffffff'
+        }
+      });
+      const fitAddon = new FitAddon.FitAddon();
+      terminal.loadAddon(fitAddon);
+      terminal.open(terminalElement);
+
+      function setStatus(text, type) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (type ? ' ' + type : '');
+      }
+
+      let terminalId = null;
+      let terminalSocket = null;
+
+      async function runCode() {
+        if (!terminalId || !terminalSocket || terminalSocket.readyState !== WebSocket.OPEN) {
+          setStatus('Terminal is not connected', 'error');
+          return;
+        }
+
+        const language = languageSelect.value;
+        const code = models[language].getValue();
+        try {
+          const response = await fetch('/api/terminal/' + encodeURIComponent(terminalId) + '/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ language, code })
+          });
+          let result;
+          try {
+            result = await response.json();
+          } catch {
+            throw new Error('Server returned an invalid response (HTTP ' + response.status + ').');
+          }
+          if (!response.ok) {
+            throw new Error(result.error || 'Server error (HTTP ' + response.status + ').');
+          }
+          setStatus('Command sent to ' + LANGUAGE_INFO[language].monacoId, 'running');
+          terminal.focus();
+        } catch (error) {
+          terminal.write(`\r\n[Run failed: ${error.message}]\r\n`);
+          setStatus('Run failed', 'error');
+        }
+      }
+
+      runButton.addEventListener('click', runCode);
+      clearButton.addEventListener('click', function () {
+        terminal.clear();
+        terminal.focus();
+      });
+      terminal.onData(function (data) {
+        if (terminalSocket && terminalSocket.readyState === WebSocket.OPEN) {
+          terminalSocket.send(JSON.stringify({ type: 'input', data }));
+        }
+      });
+
+      function fitTerminal() {
+        if (!terminalElement.clientWidth || !terminalElement.clientHeight) return;
+        fitAddon.fit();
+        if (terminalSocket && terminalSocket.readyState === WebSocket.OPEN) {
+          terminalSocket.send(JSON.stringify({
+            type: 'resize',
+            cols: terminal.cols,
+            rows: terminal.rows
+          }));
+        }
+      }
+
+      const terminalResizeObserver = new ResizeObserver(function () {
+        requestAnimationFrame(fitTerminal);
+      });
+      terminalResizeObserver.observe(terminalElement);
+
+      async function connectTerminal() {
+        runButton.disabled = true;
+        setStatus('Starting local terminal\u2026', 'running');
+        fitTerminal();
+
+        try {
+          const response = await fetch('/api/terminal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cols: terminal.cols, rows: terminal.rows })
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || 'Could not start a terminal.');
+          }
+
+          terminalId = result.terminalId;
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          terminalSocket = new WebSocket(
+            protocol + '//' + window.location.host + '/api/terminal/' + encodeURIComponent(terminalId)
+          );
+          terminalSocket.addEventListener('open', function () {
+            runButton.disabled = false;
+            setStatus(result.shell + ' connected', 'success');
+            fitTerminal();
+            terminal.focus();
+          });
+          terminalSocket.addEventListener('message', function (event) {
+            terminal.write(event.data);
+          });
+          terminalSocket.addEventListener('close', function () {
+            runButton.disabled = true;
+            setStatus('Terminal disconnected', 'error');
+          });
+          terminalSocket.addEventListener('error', function () {
+            setStatus('Terminal connection failed', 'error');
+          });
+        } catch (error) {
+          terminal.write(`\r\n[Terminal error: ${error.message}]\r\n`);
+          setStatus('Terminal failed to start', 'error');
+        }
+      }
+
+      connectTerminal();
+
+      languageSelect.addEventListener('change', function () {
+        const language = languageSelect.value;
+        editor.setModel(models[language]);
+        localStorage.setItem('ide.language', language);
+        setStatus('');
+      });
+
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCode);
+
+      let startY = 0;
+      let startHeight = 0;
+      let workspaceHeight = 0;
+
+      splitter.addEventListener('pointerdown', function (event) {
+        startY = event.clientY;
+        startHeight = terminalPanel.getBoundingClientRect().height;
+        workspaceHeight = terminalPanel.parentElement.getBoundingClientRect().height;
+        splitter.classList.add('dragging');
+        splitter.setPointerCapture(event.pointerId);
+      });
+
+      splitter.addEventListener('pointermove', function (event) {
+        if (!splitter.classList.contains('dragging')) return;
+        const delta = startY - event.clientY;
+        const maxHeight = workspaceHeight - 120;
+        const newHeight = Math.max(60, Math.min(maxHeight, startHeight + delta));
+        document.documentElement.style.setProperty('--output-height', newHeight + 'px');
+      });
+
+      splitter.addEventListener('pointerup', function (event) {
+        splitter.classList.remove('dragging');
+        splitter.releasePointerCapture(event.pointerId);
+      });
+
+      window.addEventListener('keydown', function (event) {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          runCode();
+        }
+      });
+    });
+  </script>
+</body>
+</html>

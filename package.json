@@ -1,0 +1,24 @@
+{
+  "name": "ide",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node --watch app.js"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "chokidar": "^3.6.0",
+    "cookie-parser": "~1.4.4",
+    "debug": "~2.6.9",
+    "express": "^4.22.3",
+    "monaco-editor": "^0.52.2",
+    "morgan": "^1.12.1",
+    "node-pty": "^1.1.0",
+    "nunjucks": "^3.2.4",
+    "ws": "^8.23.4"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}
