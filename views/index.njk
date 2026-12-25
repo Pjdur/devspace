@@ -8,12 +8,60 @@
   <link rel="stylesheet" href="/xterm/css/xterm.css">
 </head>
 <body>
-  <div class="app">
+  <main id="auth-screen" class="auth-screen">
+    <section class="auth-card" aria-labelledby="auth-title">
+      <a class="auth-brand" href="/" aria-label="IDE home"><span class="brand-mark">&lt;/&gt;</span> DEVSPACE</a>
+      <div class="auth-heading">
+        <p class="eyebrow">YOUR WORKSPACE, READY</p>
+        <h1 id="auth-title">Build something<br><span>great.</span></h1>
+        <p class="auth-description">Sign in to open your projects, or create an account to get started.</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist" aria-label="Account">
+        <button id="show-login" class="auth-tab active" type="button" role="tab" aria-selected="true">Sign in</button>
+        <button id="show-register" class="auth-tab" type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <label for="login-username">Username</label>
+        <input id="login-username" name="username" type="text" minlength="3" maxlength="32"
+          autocomplete="username" required placeholder="Your username">
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password"
+          required placeholder="Your password">
+        <button class="primary-button auth-submit" type="submit">Sign in <span aria-hidden="true">&rarr;</span></button>
+      </form>
+
+      <form id="register-form" class="auth-form" hidden>
+        <label for="register-username">Username</label>
+        <input id="register-username" name="username" type="text" minlength="3" maxlength="32"
+          pattern="[A-Za-z0-9_\-]+" autocomplete="username" required placeholder="3–32 letters, numbers, _ or -">
+        <label for="register-password">Password</label>
+        <input id="register-password" name="password" type="password" minlength="10" maxlength="256"
+          autocomplete="new-password" required placeholder="At least 10 characters">
+        <button class="primary-button auth-submit" type="submit">Create account <span aria-hidden="true">&rarr;</span></button>
+      </form>
+      <p id="auth-message" class="form-message" role="alert"></p>
+      <p class="auth-footnote"><span class="status-dot"></span> Local workspace · your files stay on this server</p>
+    </section>
+    <div class="auth-art" aria-hidden="true">
+      <div class="art-grid"></div>
+      <div class="art-glow"></div>
+      <div class="art-code">
+        <span class="code-muted">01</span> <span class="code-purple">const</span> workspace = <span class="code-green">new</span> Project();<br>
+        <span class="code-muted">02</span> <span class="code-purple">await</span> workspace.<span class="code-blue">build</span>();<br>
+        <span class="code-muted">03</span> <span class="code-comment">// your next idea starts here</span><br>
+        <span class="code-muted">04</span> <span class="code-green">return</span> <span class="code-orange">"something great"</span>;
+      </div>
+      <div class="art-caption"><span>01</span> &nbsp; ONE SPACE. EVERY POSSIBILITY.</div>
+    </div>
+  </main>
+
+  <div id="dashboard" class="app dashboard" hidden>
     <header class="toolbar">
-      <button id="run-button" class="run-button" type="button">
-        <span class="icon">&#9654;</span>
-        <span>Run</span>
-        <span class="shortcut">Ctrl+Enter</span>
+      <a class="toolbar-brand" href="/" aria-label="Devspace home"><span class="brand-mark">&lt;/&gt;</span></a>
+      <button id="run-button" class="run-button" type="button" disabled>
+        <span class="icon">&#9654;</span><span>Run</span><span class="shortcut">Ctrl+Enter</span>
       </button>
       <select id="language-select" class="language-select" aria-label="Language">
         <option value="javascript">JavaScript</option>
@@ -21,21 +69,41 @@
         <option value="rust">Rust</option>
         <option value="go">Go</option>
       </select>
+      <button id="save-button" class="toolbar-button" type="button" disabled>Save <span>Ctrl+S</span></button>
       <div class="spacer"></div>
       <span id="status" class="status"></span>
+      <span id="account-name" class="account-name"></span>
+      <button id="sign-out" class="toolbar-button sign-out" type="button">Sign out</button>
     </header>
 
-    <main class="workspace">
-      <div id="editor" class="editor"></div>
-      <div id="splitter" class="splitter" role="separator" aria-orientation="horizontal"></div>
-      <section class="output-panel" aria-label="Terminal">
-        <div class="output-header">
-          <span>Terminal</span>
-          <button id="clear-output" type="button">Clear</button>
+    <div class="dashboard-body">
+      <aside class="sidebar" aria-label="Projects and files">
+        <div class="sidebar-section projects-section">
+          <div class="sidebar-heading"><span>Projects</span><button id="new-project" class="icon-button" type="button" aria-label="New project" title="New project">+</button></div>
+          <div id="project-list" class="project-list"></div>
         </div>
-        <div id="terminal" class="terminal-screen" aria-label="Terminal input and output"></div>
-      </section>
-    </main>
+        <div class="sidebar-section files-section">
+          <div class="sidebar-heading"><span>Files</span><button id="new-file" class="icon-button" type="button" aria-label="New file" title="New file" disabled>+</button></div>
+          <div id="file-tree" class="file-tree"><p class="sidebar-empty">Choose a project to see its files.</p></div>
+        </div>
+        <div class="sidebar-footer"><span class="status-dot"></span> Workspace files are private to your account</div>
+      </aside>
+
+      <main class="workbench">
+        <div class="project-bar">
+          <div class="breadcrumbs"><span id="active-project-name">Select a project</span><span class="breadcrumb-divider">/</span><span id="active-file-name">No file open</span></div>
+          <span id="save-indicator" class="save-indicator"></span>
+        </div>
+        <div class="ide-workspace">
+          <div id="editor" class="editor"></div>
+          <div id="splitter" class="splitter" role="separator" aria-orientation="horizontal"></div>
+          <section class="output-panel" aria-label="Terminal">
+            <div class="output-header"><span>Terminal</span><button id="clear-output" type="button">Clear</button></div>
+            <div id="terminal" class="terminal-screen" aria-label="Terminal input and output"></div>
+          </section>
+        </div>
+      </main>
+    </div>
   </div>
 
   <script src="/xterm/lib/xterm.js"></script>
@@ -51,47 +119,31 @@
         return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(bootstrap);
       }
     };
-
-    require.config({
-      paths: { vs: '/monaco/vs' }
-    });
+    require.config({ paths: { vs: '/monaco/vs' } });
 
     require(['vs/editor/editor.main'], function () {
       const LANGUAGE_INFO = {
-        javascript: {
-          monacoId: 'javascript',
-          template: 'console.log("Hello from JavaScript!");\n'
-        },
-        python: {
-          monacoId: 'python',
-          template: 'print("Hello from Python!")\n'
-        },
-        rust: {
-          monacoId: 'rust',
-          template: 'fn main() {\n    println!("Hello from Rust!");\n}\n'
-        },
-        go: {
-          monacoId: 'go',
-          template: 'package main\n\nimport "fmt"\n\nfunc main() {\n    fmt.Println("Hello from Go!")\n}\n'
-        }
+        javascript: { monacoId: 'javascript', extension: '.js', template: 'console.log("Hello from JavaScript!");\n' },
+        python: { monacoId: 'python', extension: '.py', template: 'print("Hello from Python!")\n' },
+        rust: { monacoId: 'rust', extension: '.rs', template: 'fn main() {\n    println!("Hello from Rust!");\n}\n' },
+        go: { monacoId: 'go', extension: '.go', template: 'package main\n\nimport "fmt"\n\nfunc main() {\n    fmt.Println("Hello from Go!")\n}\n' }
       };
 
+      const authScreen = document.getElementById('auth-screen');
+      const dashboard = document.getElementById('dashboard');
+      const authMessage = document.getElementById('auth-message');
+      const loginForm = document.getElementById('login-form');
+      const registerForm = document.getElementById('register-form');
+      const projectList = document.getElementById('project-list');
+      const fileTree = document.getElementById('file-tree');
       const runButton = document.getElementById('run-button');
+      const saveButton = document.getElementById('save-button');
       const languageSelect = document.getElementById('language-select');
       const statusEl = document.getElementById('status');
+      const saveIndicator = document.getElementById('save-indicator');
       const terminalElement = document.getElementById('terminal');
-      const clearButton = document.getElementById('clear-output');
       const terminalPanel = document.querySelector('.output-panel');
       const splitter = document.getElementById('splitter');
-
-      const models = {};
-      for (const [language, info] of Object.entries(LANGUAGE_INFO)) {
-        models[language] = monaco.editor.createModel(info.template, info.monacoId);
-      }
-
-      const savedLanguage = localStorage.getItem('ide.language');
-      const initialLanguage = savedLanguage && LANGUAGE_INFO[savedLanguage] ? savedLanguage : 'javascript';
-      languageSelect.value = initialLanguage;
 
       monaco.editor.defineTheme('ide-dark', {
         base: 'vs-dark',
@@ -110,7 +162,8 @@
       });
 
       const editor = monaco.editor.create(document.getElementById('editor'), {
-        model: models[initialLanguage],
+        value: '',
+        language: 'plaintext',
         theme: 'ide-dark',
         automaticLayout: true,
         fontSize: 14,
@@ -122,7 +175,8 @@
         scrollBeyondLastLine: false,
         wordWrap: 'on',
         tabSize: 4,
-        padding: { top: 10 }
+        padding: { top: 10 },
+        readOnly: true
       });
 
       const terminal = new Terminal({
@@ -132,73 +186,391 @@
         fontSize: 13,
         scrollback: 5000,
         theme: {
-          background: '#1e1e1e',
-          foreground: '#d4d4d4',
-          cursor: '#aeafad',
-          selectionBackground: '#264f78',
-          black: '#1e1e1e',
-          red: '#f48771',
-          green: '#89d185',
-          yellow: '#e2c08d',
-          blue: '#569cd6',
-          magenta: '#c586c0',
-          cyan: '#4ec9b0',
-          white: '#d4d4d4',
-          brightBlack: '#808080',
-          brightRed: '#f48771',
-          brightGreen: '#89d185',
-          brightYellow: '#e2c08d',
-          brightBlue: '#569cd6',
-          brightMagenta: '#c586c0',
-          brightCyan: '#4ec9b0',
+          background: '#1e1e1e', foreground: '#d4d4d4', cursor: '#aeafad',
+          selectionBackground: '#264f78', black: '#1e1e1e', red: '#f48771',
+          green: '#89d185', yellow: '#e2c08d', blue: '#569cd6', magenta: '#c586c0',
+          cyan: '#4ec9b0', white: '#d4d4d4', brightBlack: '#808080',
+          brightRed: '#f48771', brightGreen: '#89d185', brightYellow: '#e2c08d',
+          brightBlue: '#569cd6', brightMagenta: '#c586c0', brightCyan: '#4ec9b0',
           brightWhite: '#ffffff'
         }
       });
       const fitAddon = new FitAddon.FitAddon();
       terminal.loadAddon(fitAddon);
       terminal.open(terminalElement);
+      terminal.write('Sign in and open a project to start a sandboxed terminal.\r\n');
+
+      let currentUser = null;
+      let projects = [];
+      let currentProject = null;
+      let currentFile = null;
+      let currentModel = null;
+      let savedContent = '';
+      let terminalId = null;
+      let terminalSocket = null;
+      let isSaving = false;
+      let autoSaveTimer = null;
+      let saveQueue = Promise.resolve(true);
 
       function setStatus(text, type) {
         statusEl.textContent = text;
         statusEl.className = 'status' + (type ? ' ' + type : '');
       }
 
-      let terminalId = null;
-      let terminalSocket = null;
-
-      async function runCode() {
-        if (!terminalId || !terminalSocket || terminalSocket.readyState !== WebSocket.OPEN) {
-          setStatus('Terminal is not connected', 'error');
-          return;
-        }
-
-        const language = languageSelect.value;
-        const code = models[language].getValue();
+      async function requestJson(url, options) {
+        const response = await fetch(url, options);
+        let body;
         try {
-          const response = await fetch('/api/terminal/' + encodeURIComponent(terminalId) + '/run', {
+          body = await response.json();
+        } catch {
+          throw new Error('Server returned an invalid response (HTTP ' + response.status + ').');
+        }
+        if (!response.ok) throw new Error(body.error || 'Request failed (HTTP ' + response.status + ').');
+        return body;
+      }
+
+      function showAuth(message) {
+        dashboard.hidden = true;
+        authScreen.hidden = false;
+        if (message) authMessage.textContent = message;
+      }
+
+      function showDashboard(user) {
+        currentUser = user;
+        authScreen.hidden = true;
+        dashboard.hidden = false;
+        document.getElementById('account-name').textContent = user.username;
+        requestAnimationFrame(fitTerminal);
+        loadProjects();
+      }
+
+      function setAuthMode(mode) {
+        const isRegister = mode === 'register';
+        loginForm.hidden = isRegister;
+        registerForm.hidden = !isRegister;
+        document.getElementById('show-login').classList.toggle('active', !isRegister);
+        document.getElementById('show-register').classList.toggle('active', isRegister);
+        document.getElementById('show-login').setAttribute('aria-selected', String(!isRegister));
+        document.getElementById('show-register').setAttribute('aria-selected', String(isRegister));
+        authMessage.textContent = '';
+      }
+
+      document.getElementById('show-login').addEventListener('click', function () { setAuthMode('login'); });
+      document.getElementById('show-register').addEventListener('click', function () { setAuthMode('register'); });
+
+      async function submitAuth(form, endpoint) {
+        authMessage.textContent = '';
+        const data = Object.fromEntries(new FormData(form).entries());
+        const submit = form.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        try {
+          const result = await requestJson('/api/auth/' + endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ language, code })
+            body: JSON.stringify(data)
           });
-          let result;
+          form.reset();
+          showDashboard(result.user);
+        } catch (error) {
+          authMessage.textContent = error.message;
+        } finally {
+          submit.disabled = false;
+        }
+      }
+
+      loginForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        submitAuth(loginForm, 'login');
+      });
+      registerForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        submitAuth(registerForm, 'register');
+      });
+
+      function updateDirtyState() {
+        const isDirty = Boolean(currentModel && currentModel.getValue() !== savedContent);
+        saveButton.disabled = !currentFile || isSaving || !isDirty;
+        saveIndicator.textContent = isDirty ? 'Unsaved changes' : '';
+        saveIndicator.className = 'save-indicator' + (isDirty ? ' dirty' : '');
+      }
+
+      function cancelAutoSave() {
+        if (autoSaveTimer) {
+          clearTimeout(autoSaveTimer);
+          autoSaveTimer = null;
+        }
+      }
+
+      function scheduleAutoSave() {
+        cancelAutoSave();
+        if (!currentModel || currentModel.getValue() === savedContent) return;
+        autoSaveTimer = setTimeout(function () {
+          autoSaveTimer = null;
+          if (currentModel && currentModel.getValue() !== savedContent) {
+            void saveCurrentFile();
+          }
+        }, 800);
+      }
+
+      function saveCurrentFile() {
+        cancelAutoSave();
+        const performSave = async function () {
+          if (!currentProject || !currentFile || !currentModel) return false;
+          const content = currentModel.getValue();
+          if (content === savedContent) return true;
+
+          const projectId = currentProject.id;
+          const filePath = currentFile;
+          isSaving = true;
+          updateDirtyState();
           try {
-            result = await response.json();
-          } catch {
-            throw new Error('Server returned an invalid response (HTTP ' + response.status + ').');
+            await requestJson('/api/projects/' + encodeURIComponent(projectId) + '/file', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: filePath, content })
+            });
+            if (currentProject && currentProject.id === projectId && currentFile === filePath) {
+              savedContent = content;
+              if (currentModel && currentModel.getValue() !== content) scheduleAutoSave();
+            }
+            setStatus('');
+            return true;
+          } catch (error) {
+            setStatus(error.message, 'error');
+            return false;
+          } finally {
+            isSaving = false;
+            updateDirtyState();
           }
-          if (!response.ok) {
-            throw new Error(result.error || 'Server error (HTTP ' + response.status + ').');
+        };
+        saveQueue = saveQueue.then(performSave, performSave);
+        return saveQueue;
+      }
+
+      async function loadProjects(selectId) {
+        try {
+          const result = await requestJson('/api/projects');
+          projects = result.projects;
+          renderProjects();
+          if (selectId) await openProject(selectId);
+          else if (currentProject && projects.some((project) => project.id === currentProject.id)) {
+            renderProjects();
+          } else if (projects.length) {
+            await openProject(projects[0].id);
+          } else {
+            currentProject = null;
+            currentFile = null;
+            fileTree.innerHTML = '<p class="sidebar-empty">Create a project to get started.</p>';
+            document.getElementById('active-project-name').textContent = 'No project selected';
+            document.getElementById('active-file-name').textContent = 'No file open';
+            document.getElementById('new-file').disabled = true;
+            editor.setValue('');
+            editor.updateOptions({ readOnly: true });
+            closeTerminal();
           }
-          setStatus('Command sent to ' + LANGUAGE_INFO[language].monacoId, 'running');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      }
+
+      function renderProjects() {
+        projectList.replaceChildren();
+        for (const project of projects) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'project-item' +
+            (currentProject?.id === project.id ? ' active' : '');
+          button.title = project.name;
+          const icon = document.createElement('span');
+          icon.className = 'project-icon';
+          icon.textContent = '◇';
+          const name = document.createElement('span');
+          name.className = 'project-name';
+          name.textContent = project.name;
+          button.append(icon, name);
+          button.addEventListener('click', function () { openProject(project.id); });
+          projectList.appendChild(button);
+        }
+      }
+
+      async function loadFileTree(projectId) {
+        const result = await requestJson('/api/projects/' + encodeURIComponent(projectId) + '/files');
+        fileTree.replaceChildren();
+        function renderItems(items, container) {
+          for (const item of items) {
+            if (item.type === 'directory') {
+              const details = document.createElement('details');
+              details.className = 'file-folder';
+              details.open = true;
+              const summary = document.createElement('summary');
+              summary.textContent = item.name;
+              const children = document.createElement('div');
+              children.className = 'file-children';
+              details.append(summary, children);
+              renderItems(item.children, children);
+              container.appendChild(details);
+            } else {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'file-item' + (item.path === currentFile ? ' active' : '');
+              const icon = document.createElement('span');
+              icon.className = 'file-icon';
+              icon.textContent = '\u2022';
+              const name = document.createElement('span');
+              name.textContent = item.name;
+              button.title = item.path;
+              button.append(icon, name);
+              button.addEventListener('click', function () { openFile(item.path); });
+              container.appendChild(button);
+            }
+          }
+        }
+        renderItems(result.items, fileTree);
+        if (result.truncated) {
+          const note = document.createElement('p');
+          note.className = 'sidebar-empty';
+          note.textContent = 'File list limited to 2,000 entries.';
+          fileTree.appendChild(note);
+        }
+        if (!result.items.length) {
+          fileTree.innerHTML = '<p class="sidebar-empty">This project has no files yet.</p>';
+        }
+      }
+
+      async function openProject(projectId) {
+        if (currentModel && currentModel.getValue() !== savedContent &&
+          !window.confirm('Discard unsaved changes?')) return;
+
+        const project = projects.find((item) => item.id === projectId);
+        if (!project) return;
+        cancelAutoSave();
+        closeTerminal();
+        if (currentModel) currentModel.dispose();
+        currentProject = project;
+        currentFile = null;
+        currentModel = null;
+        savedContent = '';
+        renderProjects();
+        document.getElementById('active-project-name').textContent = project.name;
+        document.getElementById('active-file-name').textContent = 'No file open';
+        document.getElementById('new-file').disabled = false;
+        saveButton.disabled = true;
+        editor.setValue('');
+        editor.updateOptions({ readOnly: true });
+        terminal.clear();
+
+        try {
+          await loadFileTree(project.id);
+          const firstFile = fileTree.querySelector('.file-item');
+          if (firstFile) await openFile(firstFile.title);
+          await connectTerminal(project.id);
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      }
+
+      async function openFile(filePath) {
+        if (currentModel && currentModel.getValue() !== savedContent &&
+          !window.confirm('Discard unsaved changes?')) return;
+        if (!currentProject) return;
+        cancelAutoSave();
+
+        try {
+          const result = await requestJson(
+            '/api/projects/' + encodeURIComponent(currentProject.id) +
+            '/file?path=' + encodeURIComponent(filePath)
+          );
+          const previousModel = currentModel;
+          currentFile = result.path;
+          savedContent = result.content;
+          const language = Object.keys(LANGUAGE_INFO).find(
+            (key) => filePath.toLowerCase().endsWith(LANGUAGE_INFO[key].extension)
+          ) || 'javascript';
+          currentModel = monaco.editor.createModel(result.content, LANGUAGE_INFO[language].monacoId);
+          editor.setModel(currentModel);
+          if (previousModel) previousModel.dispose();
+          editor.updateOptions({ readOnly: false });
+          languageSelect.value = language;
+          document.getElementById('active-file-name').textContent = filePath;
+          await loadFileTree(currentProject.id);
+          updateDirtyState();
+          setStatus('');
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      }
+
+      async function connectTerminal(projectId) {
+        fitTerminal();
+        try {
+          const result = await requestJson('/api/terminal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ projectId, cols: terminal.cols, rows: terminal.rows })
+          });
+          terminalId = result.terminalId;
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          terminalSocket = new WebSocket(
+            protocol + '//' + window.location.host + '/api/terminal/' + encodeURIComponent(terminalId)
+          );
+          terminalSocket.addEventListener('open', function () {
+            runButton.disabled = false;
+            setStatus('');
+            fitTerminal();
+            terminal.focus();
+          });
+          terminalSocket.addEventListener('message', function (event) {
+            terminal.write(event.data);
+          });
+          terminalSocket.addEventListener('close', function () {
+            runButton.disabled = true;
+            if (currentUser) setStatus('Terminal disconnected', 'error');
+          });
+          terminalSocket.addEventListener('error', function () {
+            setStatus('Terminal connection failed', 'error');
+          });
+        } catch (error) {
+          terminal.write(`\r\n[Terminal error: ${error.message}]\r\n`);
+          setStatus(error.message, 'error');
+        }
+      }
+
+      function closeTerminal() {
+        if (terminalSocket) {
+          terminalSocket.close();
+          terminalSocket = null;
+        }
+        terminalId = null;
+        runButton.disabled = true;
+      }
+
+      async function runCode() {
+        if (!currentProject || !currentFile || !currentModel || !terminalId) {
+          setStatus('Open a project file first', 'error');
+          return;
+        }
+        if (!(await saveCurrentFile())) return;
+        try {
+          await requestJson('/api/terminal/' + encodeURIComponent(terminalId) + '/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              language: languageSelect.value,
+              path: currentFile,
+              code: currentModel.getValue()
+            })
+          });
+          setStatus('Running ' + currentFile, 'running');
           terminal.focus();
         } catch (error) {
           terminal.write(`\r\n[Run failed: ${error.message}]\r\n`);
-          setStatus('Run failed', 'error');
+          setStatus(error.message, 'error');
         }
       }
 
       runButton.addEventListener('click', runCode);
-      clearButton.addEventListener('click', function () {
+      saveButton.addEventListener('click', saveCurrentFile);
+      document.getElementById('clear-output').addEventListener('click', function () {
         terminal.clear();
         terminal.focus();
       });
@@ -212,77 +584,82 @@
         if (!terminalElement.clientWidth || !terminalElement.clientHeight) return;
         fitAddon.fit();
         if (terminalSocket && terminalSocket.readyState === WebSocket.OPEN) {
-          terminalSocket.send(JSON.stringify({
-            type: 'resize',
-            cols: terminal.cols,
-            rows: terminal.rows
-          }));
+          terminalSocket.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows }));
         }
       }
+      new ResizeObserver(function () { requestAnimationFrame(fitTerminal); }).observe(terminalElement);
 
-      const terminalResizeObserver = new ResizeObserver(function () {
-        requestAnimationFrame(fitTerminal);
-      });
-      terminalResizeObserver.observe(terminalElement);
-
-      async function connectTerminal() {
-        runButton.disabled = true;
-        setStatus('Starting local terminal\u2026', 'running');
-        fitTerminal();
-
+      document.getElementById('new-project').addEventListener('click', async function () {
+        const name = window.prompt('Project name');
+        if (!name) return;
         try {
-          const response = await fetch('/api/terminal', {
+          const result = await requestJson('/api/projects', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cols: terminal.cols, rows: terminal.rows })
+            body: JSON.stringify({ name })
           });
-          const result = await response.json();
-          if (!response.ok) {
-            throw new Error(result.error || 'Could not start a terminal.');
-          }
-
-          terminalId = result.terminalId;
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          terminalSocket = new WebSocket(
-            protocol + '//' + window.location.host + '/api/terminal/' + encodeURIComponent(terminalId)
-          );
-          terminalSocket.addEventListener('open', function () {
-            runButton.disabled = false;
-            setStatus(result.shell + ' connected', 'success');
-            fitTerminal();
-            terminal.focus();
-          });
-          terminalSocket.addEventListener('message', function (event) {
-            terminal.write(event.data);
-          });
-          terminalSocket.addEventListener('close', function () {
-            runButton.disabled = true;
-            setStatus('Terminal disconnected', 'error');
-          });
-          terminalSocket.addEventListener('error', function () {
-            setStatus('Terminal connection failed', 'error');
-          });
+          await loadProjects(result.project.id);
         } catch (error) {
-          terminal.write(`\r\n[Terminal error: ${error.message}]\r\n`);
-          setStatus('Terminal failed to start', 'error');
+          setStatus(error.message, 'error');
         }
-      }
-
-      connectTerminal();
-
-      languageSelect.addEventListener('change', function () {
-        const language = languageSelect.value;
-        editor.setModel(models[language]);
-        localStorage.setItem('ide.language', language);
-        setStatus('');
       });
 
+      document.getElementById('new-file').addEventListener('click', async function () {
+        if (!currentProject) return;
+        const filePath = window.prompt('File path (relative to the project)');
+        if (!filePath) return;
+        try {
+          await requestJson('/api/projects/' + encodeURIComponent(currentProject.id) + '/file', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: filePath, content: '' })
+          });
+          await loadFileTree(currentProject.id);
+          await openFile(filePath);
+        } catch (error) {
+          setStatus(error.message, 'error');
+        }
+      });
+
+      document.getElementById('sign-out').addEventListener('click', async function () {
+        cancelAutoSave();
+        closeTerminal();
+        await fetch('/api/auth/logout', { method: 'POST' });
+        currentUser = null;
+        currentProject = null;
+        currentFile = null;
+        projects = [];
+        terminal.clear();
+        terminal.write('Sign in and open a project to start a sandboxed terminal.\r\n');
+        showAuth();
+      });
+
+      languageSelect.addEventListener('change', function () {
+        if (currentModel && currentFile) {
+          const expected = LANGUAGE_INFO[languageSelect.value].extension;
+          if (!currentFile.toLowerCase().endsWith(expected)) {
+            setStatus('Run requires a ' + expected + ' file.', 'error');
+          } else {
+            setStatus('');
+          }
+        }
+      });
+
+      editor.onDidChangeModelContent(function () {
+        updateDirtyState();
+        scheduleAutoSave();
+      });
+      monaco.editor.addEditorAction({
+        id: 'save-project-file',
+        label: 'Save project file',
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+        run: saveCurrentFile
+      });
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCode);
 
       let startY = 0;
       let startHeight = 0;
       let workspaceHeight = 0;
-
       splitter.addEventListener('pointerdown', function (event) {
         startY = event.clientY;
         startHeight = terminalPanel.getBoundingClientRect().height;
@@ -290,26 +667,34 @@
         splitter.classList.add('dragging');
         splitter.setPointerCapture(event.pointerId);
       });
-
       splitter.addEventListener('pointermove', function (event) {
         if (!splitter.classList.contains('dragging')) return;
-        const delta = startY - event.clientY;
         const maxHeight = workspaceHeight - 120;
-        const newHeight = Math.max(60, Math.min(maxHeight, startHeight + delta));
+        const newHeight = Math.max(80, Math.min(maxHeight, startHeight + startY - event.clientY));
         document.documentElement.style.setProperty('--output-height', newHeight + 'px');
       });
-
       splitter.addEventListener('pointerup', function (event) {
         splitter.classList.remove('dragging');
         splitter.releasePointerCapture(event.pointerId);
       });
 
-      window.addEventListener('keydown', function (event) {
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-          event.preventDefault();
-          runCode();
+      async function initialize() {
+        try {
+          const result = await requestJson('/api/auth/me');
+          if (result.user) {
+            showDashboard(result.user);
+            return;
+          }
+          showAuth();
+          const status = await requestJson('/api/auth/status');
+          setAuthMode(status.hasAccounts ? 'login' : 'register');
+        } catch (error) {
+          showAuth();
+          authMessage.textContent = error.message;
         }
-      });
+      }
+
+      initialize();
     });
   </script>
 </body>
