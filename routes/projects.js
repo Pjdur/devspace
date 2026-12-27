@@ -1,4 +1,6 @@
 const express = require("express");
+const path = require("path");
+const chokidar = require("chokidar");
 const router = express.Router();
 const {
   createProject,
@@ -11,6 +13,7 @@ const {
 } = require("../lib/projects");
 const { getUser } = require("../lib/auth");
 const { allowsLocalOrigin } = require("../lib/local-origin");
+const { createProjectVenv } = require("../lib/sandbox");
 
 function requireUser(req, res) {
   if (!allowsLocalOrigin(req.get("origin"), req.get("host"))) {
@@ -26,7 +29,8 @@ function requireUser(req, res) {
 }
 
 function sendError(res, error) {
-  const status = error.message === "Project not found." ? 404 : 400;
+  const status =
+    error.statusCode || (error.message === "Project not found." ? 404 : 400);
   return res
     .status(status)
     .json({ error: error.message || "Project request failed." });
@@ -128,6 +132,92 @@ router.post("/:projectId/folder", async function (req, res) {
           req.body?.path,
         ),
       );
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+router.get("/:projectId/watch", async function (req, res) {
+  const user = requireUser(req, res);
+  if (!user) return;
+
+  let project;
+  try {
+    project = await getProject(user.id, req.params.projectId);
+  } catch (error) {
+    return sendError(res, error);
+  }
+
+  res.set({
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+  });
+  res.flushHeaders();
+
+  const hiddenDirs = new Set([
+    ".git",
+    ".ide-build",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+  ]);
+  let debounceTimer = null;
+  let closed = false;
+
+  const watcher = chokidar.watch(project.root, {
+    ignoreInitial: true,
+    depth: 12,
+    ignored: (targetPath) => {
+      const base = path.basename(targetPath);
+      if (base === ".ide-project.json") return true;
+      const rel = path.relative(project.root, targetPath);
+      if (!rel || rel === ".") return false;
+      return rel.split(path.sep).some((part) => hiddenDirs.has(part));
+    },
+  });
+
+  function scheduleTreeEvent() {
+    if (closed) return;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      if (!closed) {
+        res.write("event: tree\ndata: {}\n\n");
+      }
+    }, 150);
+  }
+
+  watcher.on("add", scheduleTreeEvent);
+  watcher.on("addDir", scheduleTreeEvent);
+  watcher.on("unlink", scheduleTreeEvent);
+  watcher.on("unlinkDir", scheduleTreeEvent);
+  watcher.on("error", () => {
+    // Keep stream alive; client will still work on manual refresh.
+  });
+
+  const keepaliveTimer = setInterval(() => {
+    if (!closed) res.write(": keepalive\n\n");
+  }, 25_000);
+  keepaliveTimer.unref();
+
+  req.on("close", () => {
+    closed = true;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    clearInterval(keepaliveTimer);
+    void watcher.close();
+  });
+});
+
+router.post("/:projectId/venv", async function (req, res) {
+  const user = requireUser(req, res);
+  if (!user) return;
+
+  try {
+    const project = await getProject(user.id, req.params.projectId);
+    await createProjectVenv(project.root);
+    return res.status(201).json({ ok: true, hasVenv: true });
   } catch (error) {
     return sendError(res, error);
   }

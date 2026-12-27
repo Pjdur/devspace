@@ -20,7 +20,7 @@ Node.js / Express server (app.js, bound to 127.0.0.1:3000)
                                                    mounts only that project at /workspace
 ```
 
-Each terminal session is a disposable, unprivileged Linux container. The container has no network access and sees only the project folder bound to `/workspace`. Everything else on the host is outside the container.
+Each terminal session is a disposable, unprivileged Linux container. The container runs on Docker's isolated bridge network (so package managers can download dependencies, without host-network access) and sees only the project folder bound to `/workspace`. Everything else on the host is outside the container.
 
 ---
 
@@ -283,18 +283,27 @@ This application is intended for **local single-machine use**:
 Each terminal container:
 
 - Runs as non-root uid `1000`
-- Has `--network none` (no internet/LAN)
-- Drops all Linux capabilities and sets `no-new-privileges`
+- Uses `--network bridge` (isolated from the host network namespace, with outbound internet access for package installation)
+- Drops all Linux capabilities (`--cap-drop ALL`, including `NET_RAW` and `NET_ADMIN`) and sets `no-new-privileges`
 - Has memory (`768m`), CPU (`1`), and PID (`256`) limits
-- Mounts only the selected project folder at `/workspace`
+- Mounts only the selected project folder at `/workspace`, the read-only shell rcfile, and a per-user named volume `devspace-user-<userId>` at `/home/sandbox` for persistent packages and caches
 - Does **not** mount the Docker socket, your user profile, or other drives
 - Is removed on disconnect and cleaned up at startup if stale
 
 Important caveat: **the Node DevSpace server itself still runs on Windows with your Windows user account.** The container isolates terminal commands and executed code, not a compromised server process. Do not treat this as a hardened multi-tenant hosting platform for untrusted users without running the server under OS/VM/container isolation as well.
 
-### Offline sandbox
+### Package installation & network access
 
-Because containers use `--network none`, commands such as `pip install`, `npm install`, and `go get` inside the sandbox cannot download packages. Installed runtimes (Python, Node.js, Go, Rust) work offline. To allow network access you would need to change the `--network none` flag in `lib/terminal.js` and accept the security tradeoff.
+Containers use `--network bridge` so `pip`, `npm`, `go`, and `cargo` can download packages inside the sandbox, while `--user 1000:1000`, `--cap-drop ALL`, `--security-opt no-new-privileges`, and CPU/memory/PID limits remain enforced. Because the DevSpace server binds to `127.0.0.1`, it is not reachable from inside the container. If you want a strictly offline sandbox, change `--network bridge` back to `--network none` in `lib/terminal.js`.
+
+`PIP_BREAK_SYSTEM_PACKAGES=1` is set for the sandbox, so plain `pip install <package>` works even though Debian Bookworm marks the system Python as externally managed (PEP 668). Installed console scripts land in `/home/sandbox/.local/bin`, which is already on `PATH`. `TMPDIR` points to `/home/sandbox/tmp` (disk-backed inside the container) so large downloads and wheel unpacking do not fill the small RAM-backed `/tmp` tmpfs.
+
+### Virtual environments, packages, and running web servers
+
+- **Packages persist per user automatically.** Each account gets a Docker named volume `devspace-user-<userId>` mounted at `/home/sandbox`. `pip install <pkg>` installs into the writable user site (`~/.local`), `npm install -g` uses `~/.local` (`NPM_CONFIG_PREFIX`), and `cargo install` / `go install` binaries live under `~/.cargo/bin` and `~/go/bin`. All are on `PATH` and survive page reloads, terminal restarts, and server restarts. Installed packages are shared across all of that user's projects.
+- **`.venv` is optional.** When you open a `.py` file in a project without `.venv`, DevSpace shows an in-page prompt asking whether to create `/workspace/.venv` (per-project version isolation). `.venv`, `venv`, and `__pycache__` are hidden from the sidebar and file watcher. If present, `sandbox/bashrc` activates `.venv` automatically in new terminals, and the editor's Run button prefers `/workspace/.venv/bin/python`.
+- Web servers: each sandbox publishes common dev ports to `127.0.0.1` when they are free on the host: `3001`, `5000`, `5173`, `8000`, `8080`, `8501`. Container env vars default dev servers to `0.0.0.0` (`HOST=0.0.0.0`, `FLASK_RUN_HOST=0.0.0.0`, `STREAMLIT_SERVER_ADDRESS=0.0.0.0`, `STREAMLIT_SERVER_HEADLESS=true`). Open the printed URL in your host browser. If you run two projects at once, only free ports are published per container, so pick a free port for the second project.
+- Remove a user's saved packages with `docker volume rm devspace-user-<userId>` (list them with `docker volume ls --filter name=devspace-user-`).
 
 ### Other limits
 
@@ -339,11 +348,11 @@ If you plan a public server deployment, run the Node process inside an isolated 
 | `lib/auth.js`                  | Account files (`D:\ide\Accounts`), PBKDF2 hashing, in-memory sessions     |
 | `lib/projects.js`              | Per-user project storage under `D:\ide\Projects`, path/symlink validation |
 | `lib/terminal.js`              | PTY sessions, Docker container launch/cleanup, WebSocket handling         |
-| `lib/sandbox.js`               | Docker preflight (`docker image inspect`), friendly errors, stale cleanup |
+| `lib/sandbox.js`               | Docker preflight, venv creation, friendly errors, stale cleanup           |
 | `lib/runner.js`                | POSIX run commands for JavaScript, Python, Rust, Go                       |
 | `lib/local-origin.js`          | Localhost-only Origin/Host validation                                     |
 | `routes/auth.js`               | Register, login, logout, auth status endpoints                            |
-| `routes/projects.js`           | Project, folder, and file listing/read/create/write API                   |
+| `routes/projects.js`           | Project, folder, file, venv creation, and live file-watch API             |
 | `routes/run.js`                | Terminal creation and editor Run endpoints                                |
 | `sandbox/Dockerfile`           | Sandbox image with four language runtimes                                 |
 | `sandbox/bashrc`               | Sandbox shell aliases, history, and live working-directory prompt         |
@@ -355,20 +364,23 @@ If you plan a public server deployment, run the Node process inside an isolated 
 
 ## 12. Troubleshooting
 
-| Problem                                                               | Cause / Fix                                                                                                                                                                |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Docker Desktop is not running. Start Docker Desktop and try again.`  | Start Docker Desktop and wait until `docker version` succeeds.                                                                                                             |
-| `The sandbox image "ide-sandbox:latest" is not built.`                | Run `npm run sandbox:build`.                                                                                                                                               |
-| `Docker did not respond in time...`                                   | Docker Desktop is starting, busy, or starved of memory. Wait, free RAM, restart Docker Desktop.                                                                            |
-| Terminal takes several seconds to show a prompt                       | The first container start/unpack is slower under WSL 2 and low memory. Subsequent starts are faster.                                                                       |
-| `EADDRINUSE` / port 3000 in use                                       | Stop the other process: `Get-NetTCPConnection -LocalPort 3000 -State Listen`. Change `PORT` in `app.js` if needed (also update origin expectations).                       |
-| `The maximum number of local terminal sessions is already running.`   | Close another terminal/project tab; the server caps total terminal sessions at 2.                                                                                          |
-| Browser shows sign-in screen after restarting the server              | Expected: sessions are in memory. Sign in again.                                                                                                                           |
-| `npm install` fails building `node-pty`                               | Use a supported Node LTS version, install Visual Studio Build Tools with the C++ workload, then run `npm rebuild node-pty`. Do not use `node --watch` to start the server. |
-| Login or API calls return `403 Cross-origin requests are not allowed` | You are accessing the server through a non-localhost hostname or proxy that changes the `Host`/`Origin` headers. Use `127.0.0.1:3000` or an SSH tunnel.                    |
-| Projects/files are not visible                                        | Check `IDE_DATA_DIR` and NTFS permissions on `D:\ide`. Confirm your account ID matches the folder under `Projects\`.                                                       |
-| Container still running after a crash                                 | Restart the DevSpace server; startup removes containers labelled `ide.sandbox=1`. You can also inspect with `docker ps -a --filter label=ide.sandbox=1`.                   |
-| Cannot `pip install` / `npm install` inside terminal                  | Expected: sandbox uses `--network none`. Preinstall dependencies in `sandbox/Dockerfile` or change the container network policy.                                           |
+| Problem                                                               | Cause / Fix                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Docker Desktop is not running. Start Docker Desktop and try again.`  | Start Docker Desktop and wait until `docker version` succeeds.                                                                                                                                                                        |
+| `The sandbox image "ide-sandbox:latest" is not built.`                | Run `npm run sandbox:build`.                                                                                                                                                                                                          |
+| `Docker did not respond in time...`                                   | Docker Desktop is starting, busy, or starved of memory. Wait, free RAM, restart Docker Desktop.                                                                                                                                       |
+| Terminal takes several seconds to show a prompt                       | The first container start/unpack is slower under WSL 2 and low memory. Subsequent starts are faster.                                                                                                                                  |
+| `EADDRINUSE` / port 3000 in use                                       | Stop the other process: `Get-NetTCPConnection -LocalPort 3000 -State Listen`. Change `PORT` in `app.js` if needed (also update origin expectations).                                                                                  |
+| `The maximum number of local terminal sessions is already running.`   | Close another terminal/project tab; the server caps total terminal sessions at 2.                                                                                                                                                     |
+| Browser shows sign-in screen after restarting the server              | Expected: sessions are in memory. Sign in again.                                                                                                                                                                                      |
+| `npm install` fails building `node-pty`                               | Use a supported Node LTS version, install Visual Studio Build Tools with the C++ workload, then run `npm rebuild node-pty`. Do not use `node --watch` to start the server.                                                            |
+| Login or API calls return `403 Cross-origin requests are not allowed` | You are accessing the server through a non-localhost hostname or proxy that changes the `Host`/`Origin` headers. Use `127.0.0.1:3000` or an SSH tunnel.                                                                               |
+| Projects/files are not visible                                        | Check `IDE_DATA_DIR` and NTFS permissions on `D:\ide`. Confirm your account ID matches the folder under `Projects\`.                                                                                                                  |
+| Container still running after a crash                                 | Restart the DevSpace server; startup removes containers labelled `ide.sandbox=1`. You can also inspect with `docker ps -a --filter label=ide.sandbox=1`.                                                                              |
+| Creating `.venv` times out                                            | Creating a venv on a Windows bind mount writes many small files; the timeout is now 3 minutes. Packages installed with `pip install` already persist in your user package volume.                                                     |
+| Cannot `pip install` / `npm install` inside terminal                  | Check that Docker Desktop has internet access and DNS resolution. `pip install` is pre-configured with `PIP_BREAK_SYSTEM_PACKAGES=1` and persists in the per-user `~/.local` volume.                                                  |
+| URL printed by Streamlit/Flask/Node server does not open              | Only ports `3001`, `5000`, `5173`, `8000`, `8080`, and `8501` are published to the host, and each only when free on `127.0.0.1`. Bind the server to `0.0.0.0` and use one of those ports.                                             |
+| `No space left on device` during install                              | Large installs used to fill the 128 MB RAM-backed `/tmp` tmpfs; `TMPDIR` now points to disk-backed `/home/sandbox/tmp`. Clear caches with `rm -rf ~/.cache/pip ~/.npm` or start a fresh terminal (each session is a fresh container). |
 
 ---
 

@@ -489,6 +489,11 @@
                 let savedContent = "";
                 let terminalId = null;
                 let terminalSocket = null;
+                let treeWatcher = null;
+                let treeRefreshTimer = null;
+                let projectHasVenv = false;
+                let pendingVenvActivation = false;
+                const venvPromptedProjects = new Set();
                 let isSaving = false;
                 let autoSaveTimer = null;
                 let saveQueue = Promise.resolve(true);
@@ -977,6 +982,9 @@
                             encodeURIComponent(projectId) +
                             "/files",
                     );
+                    if (currentProject && currentProject.id === projectId) {
+                        projectHasVenv = Boolean(result.hasVenv);
+                    }
                     fileTree.replaceChildren();
 
                     function renderItems(items, container, depth) {
@@ -1052,6 +1060,14 @@
                     }
 
                     renderItems(result.items, fileTree, 0);
+                    if (
+                        selectedFolder &&
+                        !Array.from(
+                            fileTree.querySelectorAll(".tree-folder-row"),
+                        ).some((row) => row.dataset.path === selectedFolder)
+                    ) {
+                        selectedFolder = "";
+                    }
                     if (result.truncated) {
                         const note = document.createElement("p");
                         note.className = "sidebar-empty";
@@ -1065,6 +1081,90 @@
                         empty.textContent = "This project has no files yet.";
                         fileTree.appendChild(empty);
                     }
+                }
+
+                function closeTreeWatcher() {
+                    if (treeWatcher) {
+                        treeWatcher.close();
+                        treeWatcher = null;
+                    }
+                    if (treeRefreshTimer) {
+                        clearTimeout(treeRefreshTimer);
+                        treeRefreshTimer = null;
+                    }
+                }
+
+                function activateVenvInCurrentTerminal() {
+                    if (
+                        terminalSocket &&
+                        terminalSocket.readyState === WebSocket.OPEN
+                    ) {
+                        terminalSocket.send(
+                            JSON.stringify({
+                                type: "input",
+                                data: "source /workspace/.venv/bin/activate\r",
+                            }),
+                        );
+                    } else {
+                        pendingVenvActivation = true;
+                    }
+                }
+
+                async function maybeOfferVenv(filePath) {
+                    if (!currentProject) return;
+                    if (!filePath.toLowerCase().endsWith(".py")) return;
+                    if (projectHasVenv) return;
+                    const projectId = currentProject.id;
+                    if (venvPromptedProjects.has(projectId)) return;
+                    venvPromptedProjects.add(projectId);
+
+                    await openModal({
+                        title: "Create a virtual environment?",
+                        message:
+                            "This project doesn't have a Python virtual environment yet. A .venv keeps this project's package versions separate and is auto-activated in new terminals—optional, since packages you install already persist in your user package folder.",
+                        confirmLabel: "Create .venv",
+                        cancelLabel: "Not now",
+                        onSubmit: async function () {
+                            await requestJson(
+                                "/api/projects/" +
+                                    encodeURIComponent(projectId) +
+                                    "/venv",
+                                { method: "POST" },
+                            );
+                            if (
+                                currentProject &&
+                                currentProject.id === projectId
+                            ) {
+                                projectHasVenv = true;
+                                activateVenvInCurrentTerminal();
+                            }
+                            return true;
+                        },
+                    });
+                }
+
+                function watchFileTree(projectId) {
+                    closeTreeWatcher();
+                    if (typeof EventSource === "undefined") return;
+                    treeWatcher = new EventSource(
+                        "/api/projects/" +
+                            encodeURIComponent(projectId) +
+                            "/watch",
+                    );
+                    treeWatcher.addEventListener("tree", function () {
+                        if (!currentProject || currentProject.id !== projectId)
+                            return;
+                        if (treeRefreshTimer) clearTimeout(treeRefreshTimer);
+                        treeRefreshTimer = setTimeout(function () {
+                            treeRefreshTimer = null;
+                            if (
+                                !currentProject ||
+                                currentProject.id !== projectId
+                            )
+                                return;
+                            loadFileTree(projectId).catch(console.error);
+                        }, 120);
+                    });
                 }
 
                 async function openProject(projectId) {
@@ -1093,6 +1193,8 @@
                     currentFile = null;
                     currentModel = null;
                     savedContent = "";
+                    projectHasVenv = false;
+                    pendingVenvActivation = false;
                     setIdeVisible(true);
                     renderProjects();
                     document.getElementById("active-project-name").textContent =
@@ -1109,6 +1211,7 @@
                     try {
                         expandedFolders.clear();
                         selectedFolder = "";
+                        watchFileTree(project.id);
                         await loadFileTree(project.id);
                         const firstFile = Array.from(fileTree.children).find(
                             (child) =>
@@ -1160,6 +1263,7 @@
                         ).textContent = filePath;
                         updateActiveFileRow();
                         updateDirtyState();
+                        void maybeOfferVenv(result.path);
                     } catch (error) {
                         console.error(error);
                     }
@@ -1193,6 +1297,15 @@
                             runButton.disabled = false;
                             fitTerminal();
                             terminal.focus();
+                            if (pendingVenvActivation) {
+                                pendingVenvActivation = false;
+                                terminalSocket.send(
+                                    JSON.stringify({
+                                        type: "input",
+                                        data: "source /workspace/.venv/bin/activate\r",
+                                    }),
+                                );
+                            }
                         });
                         terminalSocket.addEventListener(
                             "message",
@@ -1222,6 +1335,8 @@
                     }
                     terminalId = null;
                     runButton.disabled = true;
+                    pendingVenvActivation = false;
+                    closeTreeWatcher();
                 }
 
                 async function runCode() {

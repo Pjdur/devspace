@@ -9,6 +9,16 @@ alias grep='grep --color=auto'
 export HISTFILE=/home/sandbox/.bash_history
 HISTSIZE=2000
 HISTFILESIZE=2000
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/go/bin:$PATH"
+
+# Use a disk-backed temp directory so large package installs do not fill /tmp.
+mkdir -p "$HOME/tmp"
+export TMPDIR="$HOME/tmp"
+
+# Auto-activate project virtual environment if present.
+if [ -f /workspace/.venv/bin/activate ]; then
+  . /workspace/.venv/bin/activate
+fi
 
 # Keep the live working directory in the prompt so it updates after every cd.
 if [ -n "$IDE_PROJECT_NAME" ]; then
