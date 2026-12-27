@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>DevSpace — Sign in</title>
+        <link rel="stylesheet" href="/stylesheets/style.css" />
+    </head>
+    <body>
+        <main id="auth-screen" class="auth-screen">
+            <section class="auth-card" aria-labelledby="auth-title">
+                <a class="auth-brand" href="/" aria-label="DevSpace home"
+                    ><span class="brand-mark">&lt;/&gt;</span> DEVSPACE</a
+                >
+                <div class="auth-heading">
+                    <p class="eyebrow">YOUR WORKSPACE, READY</p>
+                    <h1 id="auth-title">
+                        Build something<br /><span>great.</span>
+                    </h1>
+                    <p class="auth-description">
+                        Sign in to open your projects, or create an account to
+                        get started.
+                    </p>
+                </div>
+
+                <div class="auth-tabs" role="tablist" aria-label="Account">
+                    <button
+                        id="show-login"
+                        class="auth-tab active"
+                        type="button"
+                        role="tab"
+                        aria-selected="true"
+                    >
+                        Sign in
+                    </button>
+                    <button
+                        id="show-register"
+                        class="auth-tab"
+                        type="button"
+                        role="tab"
+                        aria-selected="false"
+                    >
+                        Create account
+                    </button>
+                </div>
+
+                <form id="login-form" class="auth-form">
+                    <label for="login-username">Username</label>
+                    <input
+                        id="login-username"
+                        name="username"
+                        type="text"
+                        minlength="3"
+                        maxlength="32"
+                        autocomplete="username"
+                        required
+                        placeholder="Your username"
+                    />
+                    <label for="login-password">Password</label>
+                    <input
+                        id="login-password"
+                        name="password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                        placeholder="Your password"
+                    />
+                    <button class="primary-button auth-submit" type="submit">
+                        Sign in <span aria-hidden="true">&rarr;</span>
+                    </button>
+                </form>
+
+                <form id="register-form" class="auth-form" hidden>
+                    <label for="register-username">Username</label>
+                    <input
+                        id="register-username"
+                        name="username"
+                        type="text"
+                        minlength="3"
+                        maxlength="32"
+                        pattern="[A-Za-z0-9_\-]+"
+                        autocomplete="username"
+                        required
+                        placeholder="3–32 letters, numbers, _ or -"
+                    />
+                    <label for="register-password">Password</label>
+                    <input
+                        id="register-password"
+                        name="password"
+                        type="password"
+                        minlength="10"
+                        maxlength="256"
+                        autocomplete="new-password"
+                        required
+                        placeholder="At least 10 characters"
+                    />
+                    <button class="primary-button auth-submit" type="submit">
+                        Create account <span aria-hidden="true">&rarr;</span>
+                    </button>
+                </form>
+                <p id="auth-message" class="form-message" role="alert"></p>
+                <p class="auth-footnote">
+                    <span class="status-dot"></span> Local workspace · your
+                    files stay on this server
+                </p>
+            </section>
+            <div class="auth-art" aria-hidden="true">
+                <div class="art-grid"></div>
+                <div class="art-glow"></div>
+                <div class="art-code">
+                    <span class="code-muted">01</span>
+                    <span class="code-purple">const</span> workspace =
+                    <span class="code-green">new</span> Project();<br />
+                    <span class="code-muted">02</span>
+                    <span class="code-purple">await</span> workspace.<span
+                        class="code-blue"
+                        >build</span
+                    >();<br />
+                    <span class="code-muted">03</span>
+                    <span class="code-comment"
+                        >// your next idea starts here</span
+                    ><br />
+                    <span class="code-muted">04</span>
+                    <span class="code-green">return</span>
+                    <span class="code-orange">"something great"</span>;
+                </div>
+                <div class="art-caption">
+                    <span>01</span> &nbsp; ONE SPACE. EVERY POSSIBILITY.
+                </div>
+            </div>
+        </main>
+
+        <script>
+            const authMessage = document.getElementById("auth-message");
+            const loginForm = document.getElementById("login-form");
+            const registerForm = document.getElementById("register-form");
+
+            async function requestJson(url, options) {
+                const response = await fetch(url, options);
+                let body;
+                try {
+                    body = await response.json();
+                } catch {
+                    throw new Error(
+                        "Server returned an invalid response (HTTP " +
+                            response.status +
+                            ").",
+                    );
+                }
+                if (!response.ok) {
+                    throw new Error(
+                        body.error ||
+                            "Request failed (HTTP " + response.status + ").",
+                    );
+                }
+                return body;
+            }
+
+            function setAuthMode(mode) {
+                const isRegister = mode === "register";
+                loginForm.hidden = isRegister;
+                registerForm.hidden = !isRegister;
+                document
+                    .getElementById("show-login")
+                    .classList.toggle("active", !isRegister);
+                document
+                    .getElementById("show-register")
+                    .classList.toggle("active", isRegister);
+                document
+                    .getElementById("show-login")
+                    .setAttribute("aria-selected", String(!isRegister));
+                document
+                    .getElementById("show-register")
+                    .setAttribute("aria-selected", String(isRegister));
+                authMessage.textContent = "";
+            }
+
+            document
+                .getElementById("show-login")
+                .addEventListener("click", function () {
+                    setAuthMode("login");
+                });
+            document
+                .getElementById("show-register")
+                .addEventListener("click", function () {
+                    setAuthMode("register");
+                });
+
+            async function submitAuth(form, endpoint) {
+                authMessage.textContent = "";
+                const data = Object.fromEntries(new FormData(form).entries());
+                const submit = form.querySelector('button[type="submit"]');
+                submit.disabled = true;
+                try {
+                    await requestJson("/api/auth/" + endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(data),
+                    });
+                    window.location.href = "/";
+                } catch (error) {
+                    authMessage.textContent = error.message;
+                } finally {
+                    submit.disabled = false;
+                }
+            }
+
+            loginForm.addEventListener("submit", function (event) {
+                event.preventDefault();
+                submitAuth(loginForm, "login");
+            });
+            registerForm.addEventListener("submit", function (event) {
+                event.preventDefault();
+                submitAuth(registerForm, "register");
+            });
+
+            (async function () {
+                try {
+                    const status = await requestJson("/api/auth/status");
+                    setAuthMode(status.hasAccounts ? "login" : "register");
+                } catch (error) {
+                    authMessage.textContent = error.message;
+                }
+            })();
+        </script>
+    </body>
+</html>

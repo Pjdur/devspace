@@ -1,6 +1,6 @@
-# Web code editor
+# DevSpace
 
-The IDE server is designed to run on port 3000. This guide covers prerequisites, installation, first run, configuration, operations, backups, and troubleshooting.
+The DevSpace server is designed to run on port 3000. This guide covers prerequisites, installation, first run, configuration, operations, backups, and troubleshooting.
 
 ---
 
@@ -66,11 +66,11 @@ npm --version
 
 The server reads these environment variables (there is no automatic `.env` loader, so set them in the shell, service, or Task Scheduler environment):
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `IDE_DATA_DIR` | `D:\ide` | Root directory for `Accounts\` and `Projects\` |
-| `IDE_SANDBOX_IMAGE` | `ide-sandbox:latest` | Docker image used for sandbox terminals |
-| `IDE_DOCKER_BIN` | `docker.exe` on Windows, `docker` elsewhere | Docker CLI executable |
+| Variable            | Default                                     | Description                                    |
+| ------------------- | ------------------------------------------- | ---------------------------------------------- |
+| `IDE_DATA_DIR`      | `D:\ide`                                    | Root directory for `Accounts\` and `Projects\` |
+| `IDE_SANDBOX_IMAGE` | `ide-sandbox:latest`                        | Docker image used for sandbox terminals        |
+| `IDE_DOCKER_BIN`    | `docker.exe` on Windows, `docker` elsewhere | Docker CLI executable                          |
 
 Additional fixed behavior in the current code:
 
@@ -83,7 +83,7 @@ Additional fixed behavior in the current code:
 
 ## 4. Deploying on Windows (Quick Start)
 
-Run these commands from the repository folder (for example `C:\Projects\IDE`):
+Run these commands from the repository folder (for example `C:\Projects\DevSpace`):
 
 ```powershell
 # 1. Install dependencies
@@ -95,7 +95,7 @@ docker version
 # 3. Build the sandbox image once
 npm run sandbox:build
 
-# 4. Start the IDE server
+# 4. Start the DevSpace server
 npm start
 ```
 
@@ -153,7 +153,7 @@ The image in `sandbox/Dockerfile` contains:
 - Rust/Cargo (Debian package, currently Rust 1.63)
 - An unprivileged `sandbox` user (uid 1000)
 
-Rebuild the image after changing `sandbox/Dockerfile`. Existing terminals keep using the old image until they close; restarting the IDE server also cleans up stale sandbox containers.
+Rebuild the image after changing `sandbox/Dockerfile`. Existing terminals keep using the old image until they close; restarting the DevSpace server also cleans up stale sandbox containers.
 
 The `npm run sandbox:build` script always tags the image as `ide-sandbox:latest`. If you want a different tag, build it manually and set `IDE_SANDBOX_IMAGE` when starting the server:
 
@@ -190,7 +190,7 @@ D:\ide\
 
 ### Backups
 
-1. Stop the IDE server (`Ctrl+C` in its terminal, or stop the scheduled task/service).
+1. Stop the DevSpace server (`Ctrl+C` in its terminal, or stop the scheduled task/service).
 2. Copy the entire data directory:
    ```powershell
    New-Item -ItemType Directory -Force D:\Backups | Out-Null
@@ -225,15 +225,15 @@ There is no password-reset UI yet. To remove an account:
 2. Create a Task Scheduler task:
    - Trigger: **At log on**
    - Program: `C:\Program Files\nodejs\node.exe`
-   - Arguments: `C:\Projects\IDE\app.js`
-   - Start in: `C:\Projects\IDE`
+   - Arguments: `C:\Projects\DevSpace\app.js`
+   - Start in: `C:\Projects\DevSpace`
    - Run whether user is logged on or not only if Docker Desktop is also running in that context; otherwise run only when logged on.
 3. Set `IDE_DATA_DIR`, `IDE_SANDBOX_IMAGE`, or `IDE_DOCKER_BIN` in the task/system environment if you are not using defaults.
 
 Startup behavior:
 
 - `app.js` initializes the data folders, cleans up stale containers labelled `ide.sandbox=1`, then listens on `127.0.0.1:3000`.
-- If Docker is unavailable, the IDE still starts and lets you open/edit/save projects; terminal creation returns a `503` with a message explaining that Docker or the sandbox image is missing.
+- If Docker is unavailable, DevSpace still starts and lets you open/edit/save projects; terminal creation returns a `503` with a message explaining that Docker or the sandbox image is missing.
 - Container cleanup is best-effort and bounded with short timeouts so a slow Docker daemon does not block startup indefinitely.
 
 To stop the server, press `Ctrl+C` in the foreground or stop the scheduled task. Closing a terminal removes its container. If the server is killed abruptly, leftover sandbox containers are cleaned up the next time the server starts.
@@ -247,7 +247,7 @@ Do not replace `npm start` with `node --watch app.js` on Windows. Node's watch m
 ## 8. Updating the Deployment
 
 1. Back up the data directory (optional but recommended).
-2. Stop the IDE server.
+2. Stop the DevSpace server.
 3. Pull/copy the new source code.
 4. If `package.json` changed:
    ```powershell
@@ -290,7 +290,7 @@ Each terminal container:
 - Does **not** mount the Docker socket, your user profile, or other drives
 - Is removed on disconnect and cleaned up at startup if stale
 
-Important caveat: **the Node IDE server itself still runs on Windows with your Windows user account.** The container isolates terminal commands and executed code, not a compromised server process. Do not treat this as a hardened multi-tenant hosting platform for untrusted users without running the server under OS/VM/container isolation as well.
+Important caveat: **the Node DevSpace server itself still runs on Windows with your Windows user account.** The container isolates terminal commands and executed code, not a compromised server process. Do not treat this as a hardened multi-tenant hosting platform for untrusted users without running the server under OS/VM/container isolation as well.
 
 ### Offline sandbox
 
@@ -304,7 +304,7 @@ Because containers use `--network none`, commands such as `pip install`, `npm in
 
 ### Remote access (optional, safer than exposing the port)
 
-If you need to reach the IDE from another machine, use an SSH tunnel rather than opening the firewall:
+If you need to reach DevSpace from another machine, use an SSH tunnel rather than opening the firewall:
 
 ```powershell
 ssh -L 3000:127.0.0.1:3000 user@your-pc
@@ -333,40 +333,42 @@ If you plan a public server deployment, run the Node process inside an isolated 
 
 ## 11. File Map
 
-| Path | Purpose |
-| --- | --- |
-| `app.js` | Entry point, Express routes, WebSocket upgrade, startup cleanup |
-| `lib/auth.js` | Account files (`D:\ide\Accounts`), PBKDF2 hashing, in-memory sessions |
-| `lib/projects.js` | Per-user project storage under `D:\ide\Projects`, path/symlink validation |
-| `lib/terminal.js` | PTY sessions, Docker container launch/cleanup, WebSocket handling |
-| `lib/sandbox.js` | Docker preflight (`docker image inspect`), friendly errors, stale cleanup |
-| `lib/runner.js` | POSIX run commands for JavaScript, Python, Rust, Go |
-| `lib/local-origin.js` | Localhost-only Origin/Host validation |
-| `routes/auth.js` | Register, login, logout, auth status endpoints |
-| `routes/projects.js` | Project/file listing, read, create, and write API |
-| `routes/run.js` | Terminal creation and editor Run endpoints |
-| `sandbox/Dockerfile` | Sandbox image with four language runtimes |
-| `views/index.njk` | Sign-in screen and IDE dashboard client code |
-| `public/stylesheets/style.css` | Dark theme and layout styles |
+| Path                           | Purpose                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `app.js`                       | Entry point, Express routes, WebSocket upgrade, startup cleanup           |
+| `lib/auth.js`                  | Account files (`D:\ide\Accounts`), PBKDF2 hashing, in-memory sessions     |
+| `lib/projects.js`              | Per-user project storage under `D:\ide\Projects`, path/symlink validation |
+| `lib/terminal.js`              | PTY sessions, Docker container launch/cleanup, WebSocket handling         |
+| `lib/sandbox.js`               | Docker preflight (`docker image inspect`), friendly errors, stale cleanup |
+| `lib/runner.js`                | POSIX run commands for JavaScript, Python, Rust, Go                       |
+| `lib/local-origin.js`          | Localhost-only Origin/Host validation                                     |
+| `routes/auth.js`               | Register, login, logout, auth status endpoints                            |
+| `routes/projects.js`           | Project, folder, and file listing/read/create/write API                   |
+| `routes/run.js`                | Terminal creation and editor Run endpoints                                |
+| `sandbox/Dockerfile`           | Sandbox image with four language runtimes                                 |
+| `sandbox/bashrc`               | Sandbox shell aliases, history, and live working-directory prompt         |
+| `views/login.html`             | Sign-in screen served only to unauthenticated visitors                    |
+| `views/index.html`             | Dashboard and IDE client code, served only to signed-in users             |
+| `public/stylesheets/style.css` | Dark theme and layout styles                                              |
 
 ---
 
 ## 12. Troubleshooting
 
-| Problem | Cause / Fix |
-| --- | --- |
-| `Docker Desktop is not running. Start Docker Desktop and try again.` | Start Docker Desktop and wait until `docker version` succeeds. |
-| `The sandbox image "ide-sandbox:latest" is not built.` | Run `npm run sandbox:build`. |
-| `Docker did not respond in time...` | Docker Desktop is starting, busy, or starved of memory. Wait, free RAM, restart Docker Desktop. |
-| Terminal takes several seconds to show a prompt | The first container start/unpack is slower under WSL 2 and low memory. Subsequent starts are faster. |
-| `EADDRINUSE` / port 3000 in use | Stop the other process: `Get-NetTCPConnection -LocalPort 3000 -State Listen`. Change `PORT` in `app.js` if needed (also update origin expectations). |
-| `The maximum number of local terminal sessions is already running.` | Close another terminal/project tab; the server caps total terminal sessions at 2. |
-| Browser shows sign-in screen after restarting the server | Expected: sessions are in memory. Sign in again. |
-| `npm install` fails building `node-pty` | Use a supported Node LTS version, install Visual Studio Build Tools with the C++ workload, then run `npm rebuild node-pty`. Do not use `node --watch` to start the server. |
-| Login or API calls return `403 Cross-origin requests are not allowed` | You are accessing the server through a non-localhost hostname or proxy that changes the `Host`/`Origin` headers. Use `127.0.0.1:3000` or an SSH tunnel. |
-| Projects/files are not visible | Check `IDE_DATA_DIR` and NTFS permissions on `D:\ide`. Confirm your account ID matches the folder under `Projects\`. |
-| Container still running after a crash | Restart the IDE server; startup removes containers labelled `ide.sandbox=1`. You can also inspect with `docker ps -a --filter label=ide.sandbox=1`. |
-| Cannot `pip install` / `npm install` inside terminal | Expected: sandbox uses `--network none`. Preinstall dependencies in `sandbox/Dockerfile` or change the container network policy. |
+| Problem                                                               | Cause / Fix                                                                                                                                                                |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Docker Desktop is not running. Start Docker Desktop and try again.`  | Start Docker Desktop and wait until `docker version` succeeds.                                                                                                             |
+| `The sandbox image "ide-sandbox:latest" is not built.`                | Run `npm run sandbox:build`.                                                                                                                                               |
+| `Docker did not respond in time...`                                   | Docker Desktop is starting, busy, or starved of memory. Wait, free RAM, restart Docker Desktop.                                                                            |
+| Terminal takes several seconds to show a prompt                       | The first container start/unpack is slower under WSL 2 and low memory. Subsequent starts are faster.                                                                       |
+| `EADDRINUSE` / port 3000 in use                                       | Stop the other process: `Get-NetTCPConnection -LocalPort 3000 -State Listen`. Change `PORT` in `app.js` if needed (also update origin expectations).                       |
+| `The maximum number of local terminal sessions is already running.`   | Close another terminal/project tab; the server caps total terminal sessions at 2.                                                                                          |
+| Browser shows sign-in screen after restarting the server              | Expected: sessions are in memory. Sign in again.                                                                                                                           |
+| `npm install` fails building `node-pty`                               | Use a supported Node LTS version, install Visual Studio Build Tools with the C++ workload, then run `npm rebuild node-pty`. Do not use `node --watch` to start the server. |
+| Login or API calls return `403 Cross-origin requests are not allowed` | You are accessing the server through a non-localhost hostname or proxy that changes the `Host`/`Origin` headers. Use `127.0.0.1:3000` or an SSH tunnel.                    |
+| Projects/files are not visible                                        | Check `IDE_DATA_DIR` and NTFS permissions on `D:\ide`. Confirm your account ID matches the folder under `Projects\`.                                                       |
+| Container still running after a crash                                 | Restart the DevSpace server; startup removes containers labelled `ide.sandbox=1`. You can also inspect with `docker ps -a --filter label=ide.sandbox=1`.                   |
+| Cannot `pip install` / `npm install` inside terminal                  | Expected: sandbox uses `--network none`. Preinstall dependencies in `sandbox/Dockerfile` or change the container network policy.                                           |
 
 ---
 
@@ -400,4 +402,3 @@ npm run sandbox:build
 ## 14. License
 
 MIT — see [LICENSE](LICENSE).
-

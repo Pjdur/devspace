@@ -52,17 +52,10 @@ RUN set -eux; \
     rm /tmp/go.tar.gz
 
 RUN useradd --create-home --uid 1000 --user-group --shell /bin/bash sandbox \
-    && mkdir -p /etc/sandbox \
-    && printf '%s\n' \
-      '[ -f /etc/bash_completion ] && . /etc/bash_completion' \
-      'shopt -s checkwinsize' \
-      "alias ls='ls --color=auto'" \
-      "alias grep='grep --color=auto'" \
-      'export HISTFILE=/home/sandbox/.bash_history' \
-      'HISTSIZE=2000' \
-      'HISTFILESIZE=2000' \
-      'if [ -n "$IDE_PROJECT_NAME" ]; then PS1="${IDE_PROJECT_NAME}> "; fi' \
-      > /etc/sandbox/bashrc
+    && mkdir -p /etc/sandbox
+
+COPY bashrc /etc/sandbox/bashrc
+RUN sed -i 's/\r$//' /etc/sandbox/bashrc
 
 ENV PATH=/usr/local/go/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin \
     HOME=/home/sandbox \
