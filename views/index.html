@@ -491,6 +491,8 @@
                 let terminalSocket = null;
                 let treeWatcher = null;
                 let treeRefreshTimer = null;
+                let projectsRefreshTimer = null;
+                let lastProjectsSignature = "";
                 let projectHasVenv = false;
                 let pendingVenvActivation = false;
                 const venvPromptedProjects = new Set();
@@ -673,10 +675,13 @@
                     saveButton.hidden = !visible;
                     sidebar.classList.toggle("has-project", visible);
                     if (visible) {
+                        stopProjectsRefresh();
                         requestAnimationFrame(function () {
                             editor.layout();
                             fitTerminal();
                         });
+                    } else {
+                        startProjectsRefresh();
                     }
                 }
 
@@ -750,6 +755,9 @@
                     }
 
                     for (const project of sorted.slice(0, 6)) {
+                        const wrap = document.createElement("div");
+                        wrap.className = "recent-card-wrap";
+
                         const card = document.createElement("button");
                         card.type = "button";
                         card.className = "recent-card";
@@ -776,7 +784,8 @@
                         card.addEventListener("click", function () {
                             openProject(project.id);
                         });
-                        recentProjectsEl.appendChild(card);
+                        wrap.append(card, makeProjectDeleteButton(project));
+                        recentProjectsEl.appendChild(wrap);
                     }
                 }
 
@@ -873,10 +882,22 @@
                     return saveQueue;
                 }
 
+                function getProjectsSignature(list) {
+                    return JSON.stringify(
+                        list.map((project) => [
+                            project.id,
+                            project.name,
+                            project.createdAt,
+                            project.updatedAt,
+                        ]),
+                    );
+                }
+
                 async function loadProjects(selectId) {
                     try {
                         const result = await requestJson("/api/projects");
                         projects = result.projects;
+                        lastProjectsSignature = getProjectsSignature(projects);
                         renderProjects();
                         renderDashboardHome();
                         if (selectId) {
@@ -884,6 +905,41 @@
                         }
                     } catch (error) {
                         console.error(error);
+                    }
+                }
+
+                async function refreshProjectsQuietly() {
+                    try {
+                        const result = await requestJson("/api/projects");
+                        const signature = getProjectsSignature(result.projects);
+                        if (signature === lastProjectsSignature) return;
+                        projects = result.projects;
+                        lastProjectsSignature = signature;
+                        renderProjects();
+                        renderDashboardHome();
+                    } catch (error) {
+                        console.error(error);
+                    }
+                }
+
+                function startProjectsRefresh() {
+                    if (projectsRefreshTimer) return;
+                    projectsRefreshTimer = setInterval(function () {
+                        if (
+                            document.hidden ||
+                            !modalOverlay.hidden ||
+                            !workbench.hidden
+                        ) {
+                            return;
+                        }
+                        void refreshProjectsQuietly();
+                    }, 2500);
+                }
+
+                function stopProjectsRefresh() {
+                    if (projectsRefreshTimer) {
+                        clearInterval(projectsRefreshTimer);
+                        projectsRefreshTimer = null;
                     }
                 }
 
@@ -897,13 +953,15 @@
                         return;
                     }
                     for (const project of projects) {
-                        const button = document.createElement("button");
-                        button.type = "button";
-                        button.className =
-                            "project-item" +
+                        const row = document.createElement("div");
+                        row.className =
+                            "project-row" +
                             (currentProject?.id === project.id
                                 ? " active"
                                 : "");
+                        const button = document.createElement("button");
+                        button.type = "button";
+                        button.className = "project-item";
                         button.title = project.name;
                         const icon = document.createElement("span");
                         icon.className = "project-icon";
@@ -915,7 +973,8 @@
                         button.addEventListener("click", function () {
                             openProject(project.id);
                         });
-                        projectList.appendChild(button);
+                        row.append(button, makeProjectDeleteButton(project));
+                        projectList.appendChild(row);
                     }
                 }
 
@@ -924,6 +983,7 @@
                         '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
                     folder: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4.3l1.5 1.5h7.2v7.5h-13z" fill="currentColor"/></svg>',
                     file: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5h6.2l2.8 2.8v10.2h-9z" fill="currentColor"/></svg>',
+                    trash: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>',
                 };
 
                 function treeIcon(kind) {
@@ -976,6 +1036,147 @@
                     }
                 }
 
+                function clearOpenEditor() {
+                    cancelAutoSave();
+                    if (currentModel) {
+                        currentModel.dispose();
+                        currentModel = null;
+                    }
+                    currentFile = null;
+                    savedContent = "";
+                    editor.setValue("");
+                    editor.updateOptions({ readOnly: true });
+                    document.getElementById("active-file-name").textContent =
+                        "No file open";
+                    saveButton.disabled = true;
+                    updateDirtyState();
+                }
+
+                async function deleteTreeEntry(item) {
+                    if (!currentProject) return;
+                    const projectId = currentProject.id;
+                    const isDir = item.type === "directory";
+                    const confirmed = await openModal({
+                        title: isDir ? "Delete folder?" : "Delete file?",
+                        message: isDir
+                            ? 'Delete folder "' +
+                              item.name +
+                              '" and everything inside it? This cannot be undone.'
+                            : 'Delete "' +
+                              item.name +
+                              '"? This cannot be undone.',
+                        confirmLabel: "Delete",
+                        danger: true,
+                        onSubmit: async function () {
+                            await requestJson(
+                                "/api/projects/" +
+                                    encodeURIComponent(projectId) +
+                                    "/entry?path=" +
+                                    encodeURIComponent(item.path),
+                                { method: "DELETE" },
+                            );
+                            return true;
+                        },
+                    });
+                    if (!confirmed) return;
+                    if (!currentProject || currentProject.id !== projectId)
+                        return;
+
+                    const normalizedDeleted = item.path.replace(/\\/g, "/");
+                    const normalizedCurrent = currentFile
+                        ? currentFile.replace(/\\/g, "/")
+                        : "";
+                    if (
+                        normalizedCurrent &&
+                        (normalizedCurrent === normalizedDeleted ||
+                            (isDir &&
+                                normalizedCurrent.startsWith(
+                                    normalizedDeleted + "/",
+                                )))
+                    ) {
+                        clearOpenEditor();
+                    }
+
+                    const normalizedSelected = selectedFolder.replace(
+                        /\\/g,
+                        "/",
+                    );
+                    if (
+                        normalizedSelected === normalizedDeleted ||
+                        normalizedSelected.startsWith(normalizedDeleted + "/")
+                    ) {
+                        selectedFolder = "";
+                    }
+                    expandedFolders.delete(item.path);
+                    await loadFileTree(projectId);
+                }
+
+                function makeDeleteButton(item) {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "tree-delete-btn";
+                    btn.title =
+                        "Delete " +
+                        (item.type === "directory" ? "folder" : "file");
+                    btn.setAttribute("aria-label", "Delete " + item.name);
+                    btn.innerHTML = TREE_ICONS.trash;
+                    btn.addEventListener("click", function (event) {
+                        event.stopPropagation();
+                        void deleteTreeEntry(item);
+                    });
+                    return btn;
+                }
+
+                async function deleteProject(project) {
+                    const confirmed = await openModal({
+                        title: "Delete project?",
+                        message:
+                            'Delete project "' +
+                            project.name +
+                            '" and all of its files? This cannot be undone.',
+                        confirmLabel: "Delete project",
+                        danger: true,
+                        onSubmit: async function () {
+                            await requestJson(
+                                "/api/projects/" +
+                                    encodeURIComponent(project.id),
+                                { method: "DELETE" },
+                            );
+                            return true;
+                        },
+                    });
+                    if (!confirmed) return;
+                    if (currentProject && currentProject.id === project.id) {
+                        closeTerminal();
+                        currentProject = null;
+                    }
+                    venvPromptedProjects.delete(project.id);
+                    projects = projects.filter(
+                        (item) => item.id !== project.id,
+                    );
+                    lastProjectsSignature = getProjectsSignature(projects);
+                    renderProjects();
+                    renderDashboardHome();
+                    await loadProjects();
+                }
+
+                function makeProjectDeleteButton(project) {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "tree-delete-btn";
+                    btn.title = "Delete project";
+                    btn.setAttribute(
+                        "aria-label",
+                        "Delete project " + project.name,
+                    );
+                    btn.innerHTML = TREE_ICONS.trash;
+                    btn.addEventListener("click", function (event) {
+                        event.stopPropagation();
+                        void deleteProject(project);
+                    });
+                    return btn;
+                }
+
                 async function loadFileTree(projectId) {
                     const result = await requestJson(
                         "/api/projects/" +
@@ -995,32 +1196,37 @@
                                 folder.className =
                                     "tree-folder" + (isOpen ? " open" : "");
 
-                                const row = document.createElement("button");
-                                row.type = "button";
+                                const row = document.createElement("div");
                                 row.className =
                                     "tree-row tree-folder-row" +
                                     (item.path === selectedFolder
                                         ? " selected"
                                         : "");
-                                row.style.paddingLeft = 6 + depth * 14 + "px";
-                                row.title = item.path;
                                 row.dataset.path = item.path;
+
+                                const mainBtn =
+                                    document.createElement("button");
+                                mainBtn.type = "button";
+                                mainBtn.className = "tree-row-main";
+                                mainBtn.style.paddingLeft =
+                                    6 + depth * 14 + "px";
+                                mainBtn.title = item.path;
 
                                 const chevron = treeIcon("chevron");
                                 chevron.classList.add("tree-chevron");
-                                row.append(chevron, treeIcon("folder"));
+                                mainBtn.append(chevron, treeIcon("folder"));
 
                                 const label = document.createElement("span");
                                 label.className = "tree-label";
                                 label.textContent = item.name;
-                                row.appendChild(label);
+                                mainBtn.appendChild(label);
 
                                 const children = document.createElement("div");
                                 children.className = "tree-children";
                                 children.hidden = !isOpen;
                                 renderItems(item.children, children, depth + 1);
 
-                                row.addEventListener("click", function () {
+                                mainBtn.addEventListener("click", function () {
                                     const open =
                                         folder.classList.toggle("open");
                                     children.hidden = !open;
@@ -1030,30 +1236,37 @@
                                     updateSelectedFolderRow();
                                 });
 
+                                row.append(mainBtn, makeDeleteButton(item));
                                 folder.append(row, children);
                                 container.appendChild(folder);
                             } else {
-                                const row = document.createElement("button");
-                                row.type = "button";
+                                const row = document.createElement("div");
                                 row.className =
                                     "tree-row tree-file-row" +
                                     (item.path === currentFile
                                         ? " active"
                                         : "");
-                                row.style.paddingLeft =
-                                    6 + depth * 14 + 16 + "px";
-                                row.title = item.path;
                                 row.dataset.path = item.path;
-                                row.append(treeIcon("file"));
+
+                                const mainBtn =
+                                    document.createElement("button");
+                                mainBtn.type = "button";
+                                mainBtn.className = "tree-row-main";
+                                mainBtn.style.paddingLeft =
+                                    6 + depth * 14 + 16 + "px";
+                                mainBtn.title = item.path;
+                                mainBtn.append(treeIcon("file"));
 
                                 const label = document.createElement("span");
                                 label.className = "tree-label";
                                 label.textContent = item.name;
-                                row.appendChild(label);
+                                mainBtn.appendChild(label);
 
-                                row.addEventListener("click", function () {
+                                mainBtn.addEventListener("click", function () {
                                     openFile(item.path);
                                 });
+
+                                row.append(mainBtn, makeDeleteButton(item));
                                 container.appendChild(row);
                             }
                         }
@@ -1067,6 +1280,14 @@
                         ).some((row) => row.dataset.path === selectedFolder)
                     ) {
                         selectedFolder = "";
+                    }
+                    if (
+                        currentFile &&
+                        !Array.from(
+                            fileTree.querySelectorAll(".tree-file-row"),
+                        ).some((row) => row.dataset.path === currentFile)
+                    ) {
+                        clearOpenEditor();
                     }
                     if (result.truncated) {
                         const note = document.createElement("p");

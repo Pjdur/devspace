@@ -5,6 +5,8 @@ const router = express.Router();
 const {
   createProject,
   createProjectDirectory,
+  deleteProject,
+  deleteProjectEntry,
   getProject,
   listProjectFiles,
   listProjects,
@@ -30,7 +32,11 @@ function requireUser(req, res) {
 
 function sendError(res, error) {
   const status =
-    error.statusCode || (error.message === "Project not found." ? 404 : 400);
+    error.statusCode ||
+    (error.message === "Project not found." ||
+    error.message === "File or folder not found."
+      ? 404
+      : 400);
   return res
     .status(status)
     .json({ error: error.message || "Project request failed." });
@@ -58,6 +64,18 @@ router.post("/", async function (req, res) {
     return res
       .status(201)
       .json({ project: await createProject(user, req.body?.name) });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+router.delete("/:projectId", async function (req, res) {
+  const user = requireUser(req, res);
+  if (!user) return;
+  try {
+    return res.json({
+      project: await deleteProject(user.id, req.params.projectId),
+    });
   } catch (error) {
     return sendError(res, error);
   }
@@ -168,13 +186,16 @@ router.get("/:projectId/watch", async function (req, res) {
 
   const watcher = chokidar.watch(project.root, {
     ignoreInitial: true,
+    usePolling: true,
+    interval: 800,
+    binaryInterval: 1500,
     depth: 12,
     ignored: (targetPath) => {
       const base = path.basename(targetPath);
       if (base === ".ide-project.json") return true;
       const rel = path.relative(project.root, targetPath);
       if (!rel || rel === ".") return false;
-      return rel.split(path.sep).some((part) => hiddenDirs.has(part));
+      return rel.split(/[\\/]+/).some((part) => hiddenDirs.has(part));
     },
   });
 
@@ -208,6 +229,18 @@ router.get("/:projectId/watch", async function (req, res) {
     clearInterval(keepaliveTimer);
     void watcher.close();
   });
+});
+
+router.delete("/:projectId/entry", async function (req, res) {
+  const user = requireUser(req, res);
+  if (!user) return;
+  try {
+    return res.json(
+      await deleteProjectEntry(user.id, req.params.projectId, req.query.path),
+    );
+  } catch (error) {
+    return sendError(res, error);
+  }
 });
 
 router.post("/:projectId/venv", async function (req, res) {
