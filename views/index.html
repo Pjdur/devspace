@@ -329,6 +329,44 @@
             </div>
         </div>
 
+        <aside
+            id="venv-toast"
+            class="venv-toast"
+            role="dialog"
+            aria-labelledby="venv-toast-title"
+            hidden
+        >
+            <div class="venv-toast-header">
+                <h2 id="venv-toast-title">Create a virtual environment?</h2>
+            </div>
+            <p class="venv-toast-message">
+                This Python project doesn't have a <code>.venv</code> yet.
+                Creating one keeps this project's package versions separate and
+                new terminals activate it automatically.
+            </p>
+            <label class="venv-toast-check">
+                <input id="venv-toast-dont-show" type="checkbox" />
+                <span>Don't show this again</span>
+            </label>
+            <p id="venv-toast-error" class="venv-toast-error" role="alert"></p>
+            <div class="venv-toast-actions">
+                <button
+                    id="venv-toast-later"
+                    class="modal-button"
+                    type="button"
+                >
+                    Not now
+                </button>
+                <button
+                    id="venv-toast-create"
+                    class="modal-button primary"
+                    type="button"
+                >
+                    Create .venv
+                </button>
+            </div>
+        </aside>
+
         <div id="context-menu" class="context-menu" role="menu" hidden></div>
 
         <script src="/xterm/lib/xterm.js"></script>
@@ -411,6 +449,16 @@
                 const modalCancel = document.getElementById("modal-cancel");
                 const modalConfirm = document.getElementById("modal-confirm");
                 const contextMenu = document.getElementById("context-menu");
+                const venvToast = document.getElementById("venv-toast");
+                const venvToastDontShow = document.getElementById(
+                    "venv-toast-dont-show",
+                );
+                const venvToastError =
+                    document.getElementById("venv-toast-error");
+                const venvToastLater =
+                    document.getElementById("venv-toast-later");
+                const venvToastCreate =
+                    document.getElementById("venv-toast-create");
 
                 monaco.editor.defineTheme("ide-dark", {
                     base: "vs-dark",
@@ -505,6 +553,9 @@
                 let saveQueue = Promise.resolve(true);
                 const expandedFolders = new Set();
                 let selectedFolder = "";
+                const VENV_HIDE_KEY = "devspace.hideVenvPrompt";
+                let venvToastProjectId = null;
+                let venvToastBusy = false;
 
                 async function requestJson(url, options) {
                     const response = await fetch(url, options);
@@ -708,6 +759,7 @@
                     }
                     cancelAutoSave();
                     closeTerminal();
+                    hideVenvToast();
                     if (currentModel) {
                         currentModel.dispose();
                         currentModel = null;
@@ -1719,37 +1771,54 @@
                     }
                 }
 
+                function isVenvPromptDismissed() {
+                    try {
+                        return (
+                            window.localStorage.getItem(VENV_HIDE_KEY) === "1"
+                        );
+                    } catch {
+                        return false;
+                    }
+                }
+
+                function dismissVenvPromptForever() {
+                    try {
+                        window.localStorage.setItem(VENV_HIDE_KEY, "1");
+                    } catch {
+                        // Storage unavailable; ignore.
+                    }
+                }
+
+                function hideVenvToast() {
+                    venvToast.hidden = true;
+                    venvToastProjectId = null;
+                    venvToastBusy = false;
+                    venvToastError.textContent = "";
+                    venvToastDontShow.checked = false;
+                    venvToastCreate.disabled = false;
+                    venvToastLater.disabled = false;
+                    venvToastCreate.textContent = "Create .venv";
+                }
+
+                function showVenvToast(projectId) {
+                    venvToastProjectId = projectId;
+                    venvToastBusy = false;
+                    venvToastError.textContent = "";
+                    venvToastCreate.disabled = false;
+                    venvToastLater.disabled = false;
+                    venvToastCreate.textContent = "Create .venv";
+                    venvToast.hidden = false;
+                }
+
                 async function maybeOfferVenv(filePath) {
                     if (!currentProject) return;
                     if (!filePath.toLowerCase().endsWith(".py")) return;
                     if (projectHasVenv) return;
+                    if (isVenvPromptDismissed()) return;
                     const projectId = currentProject.id;
                     if (venvPromptedProjects.has(projectId)) return;
                     venvPromptedProjects.add(projectId);
-
-                    await openModal({
-                        title: "Create a virtual environment?",
-                        message:
-                            "This project doesn't have a Python virtual environment yet. A .venv keeps this project's package versions separate and is auto-activated in new terminals—optional, since packages you install already persist in your user package folder.",
-                        confirmLabel: "Create .venv",
-                        cancelLabel: "Not now",
-                        onSubmit: async function () {
-                            await requestJson(
-                                "/api/projects/" +
-                                    encodeURIComponent(projectId) +
-                                    "/venv",
-                                { method: "POST" },
-                            );
-                            if (
-                                currentProject &&
-                                currentProject.id === projectId
-                            ) {
-                                projectHasVenv = true;
-                                activateVenvInCurrentTerminal();
-                            }
-                            return true;
-                        },
-                    });
+                    showVenvToast(projectId);
                 }
 
                 function watchFileTree(projectId) {
@@ -1797,6 +1866,7 @@
                     if (!project) return;
                     cancelAutoSave();
                     closeTerminal();
+                    hideVenvToast();
                     if (currentModel) currentModel.dispose();
                     currentProject = project;
                     currentFile = null;
@@ -2145,9 +2215,48 @@
                     .addEventListener("click", async function () {
                         cancelAutoSave();
                         closeTerminal();
+                        hideVenvToast();
                         await fetch("/api/auth/logout", { method: "POST" });
                         window.location.href = "/";
                     });
+
+                venvToastLater.addEventListener("click", function () {
+                    if (venvToastDontShow.checked) dismissVenvPromptForever();
+                    hideVenvToast();
+                });
+
+                venvToastCreate.addEventListener("click", async function () {
+                    if (venvToastBusy || !venvToastProjectId) return;
+                    const projectId = venvToastProjectId;
+                    venvToastBusy = true;
+                    venvToastCreate.disabled = true;
+                    venvToastLater.disabled = true;
+                    venvToastCreate.textContent = "Creating .venv…";
+                    venvToastError.textContent = "";
+                    try {
+                        await requestJson(
+                            "/api/projects/" +
+                                encodeURIComponent(projectId) +
+                                "/venv",
+                            { method: "POST" },
+                        );
+                        const dontShow = venvToastDontShow.checked;
+                        if (currentProject && currentProject.id === projectId) {
+                            projectHasVenv = true;
+                            activateVenvInCurrentTerminal();
+                        }
+                        hideVenvToast();
+                        if (dontShow) dismissVenvPromptForever();
+                    } catch (error) {
+                        venvToastBusy = false;
+                        venvToastCreate.disabled = false;
+                        venvToastLater.disabled = false;
+                        venvToastCreate.textContent = "Create .venv";
+                        venvToastError.textContent =
+                            (error && error.message) ||
+                            "Could not create .venv.";
+                    }
+                });
 
                 editor.onDidChangeModelContent(function () {
                     updateDirtyState();

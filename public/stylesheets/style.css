@@ -1182,6 +1182,74 @@ input {
     color: #b7daf8;
 }
 
+.venv-toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 110;
+    width: min(340px, calc(100vw - 36px));
+    padding: 16px;
+    border: 1px solid #33333b;
+    border-radius: 10px;
+    background: #1f1f24;
+    box-shadow: 0 18px 50px #000a;
+}
+
+.venv-toast-header h2 {
+    margin: 0 0 8px;
+    color: #f0f0f2;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.venv-toast-message {
+    margin: 0 0 12px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.venv-toast-message code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: #2a2a31;
+    color: #cfe3f8;
+    font:
+        11px "Cascadia Code",
+        Consolas,
+        monospace;
+}
+
+.venv-toast-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    color: #c7c7cd;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.venv-toast-check input {
+    accent-color: #26669c;
+    cursor: pointer;
+}
+
+.venv-toast-error {
+    min-height: 16px;
+    margin: 0 0 8px;
+    color: var(--error);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.venv-toast-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
 .context-menu {
     position: fixed;
     z-index: 120;
