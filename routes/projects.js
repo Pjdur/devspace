@@ -10,7 +10,9 @@ const {
   getProject,
   listProjectFiles,
   listProjects,
+  moveProjectEntry,
   readProjectFile,
+  renameProjectEntry,
   writeProjectFile,
 } = require("../lib/projects");
 const { getUser } = require("../lib/auth");
@@ -229,6 +231,50 @@ router.get("/:projectId/watch", async function (req, res) {
     clearInterval(keepaliveTimer);
     void watcher.close();
   });
+});
+
+router.post("/:projectId/rename", async function (req, res) {
+  if (!req.is("application/json")) {
+    return res
+      .status(415)
+      .json({ error: "Requests must use application/json." });
+  }
+  const user = requireUser(req, res);
+  if (!user) return;
+  try {
+    return res.json({
+      entry: await renameProjectEntry(
+        user.id,
+        req.params.projectId,
+        req.body?.path,
+        req.body?.name,
+      ),
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+router.post("/:projectId/move", async function (req, res) {
+  if (!req.is("application/json")) {
+    return res
+      .status(415)
+      .json({ error: "Requests must use application/json." });
+  }
+  const user = requireUser(req, res);
+  if (!user) return;
+  try {
+    return res.json({
+      entry: await moveProjectEntry(
+        user.id,
+        req.params.projectId,
+        req.body?.path,
+        req.body?.targetDir,
+      ),
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
 });
 
 router.delete("/:projectId/entry", async function (req, res) {
