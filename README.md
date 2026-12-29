@@ -118,7 +118,7 @@ http://127.0.0.1:3000
 - Password: 10–256 characters.
 - After signing in, create a project. A default `app.py` is created.
 - Opening a project starts a `Sandbox` terminal in that project's working directory.
-- The **Run** button saves the current editor file first, then runs it inside the sandbox terminal.
+- Run your programs from the terminal (for example `python app.py` or `npm start`). Edits are auto-saved, and `Ctrl+S` saves immediately.
 
 ### Verify the sandbox works
 
@@ -301,7 +301,7 @@ Containers use `--network bridge` so `pip`, `npm`, `go`, and `cargo` can downloa
 ### Virtual environments, packages, and running web servers
 
 - **Packages persist per user automatically.** Each account gets a Docker named volume `devspace-user-<userId>` mounted at `/home/sandbox`. `pip install <pkg>` installs into the writable user site (`~/.local`), `npm install -g` uses `~/.local` (`NPM_CONFIG_PREFIX`), and `cargo install` / `go install` binaries live under `~/.cargo/bin` and `~/go/bin`. All are on `PATH` and survive page reloads, terminal restarts, and server restarts. Installed packages are shared across all of that user's projects.
-- **`.venv` is optional.** When you open a `.py` file in a project without `.venv`, DevSpace shows an in-page prompt asking whether to create `/workspace/.venv` (per-project version isolation). `.venv`, `venv`, and `__pycache__` are hidden from the sidebar and file watcher. If present, `sandbox/bashrc` activates `.venv` automatically in new terminals, and the editor's Run button prefers `/workspace/.venv/bin/python`.
+- **`.venv` is optional.** When you open a `.py` file in a project without `.venv`, DevSpace shows an in-page prompt asking whether to create `/workspace/.venv` (per-project version isolation). `.venv`, `venv`, and `__pycache__` are hidden from the sidebar and file watcher. If present, `sandbox/bashrc` activates `.venv` automatically in new terminals, so `python app.py` and `pip install ...` use it directly.
 - Web servers: each sandbox publishes common dev ports to `127.0.0.1` when they are free on the host: `3001`, `5000`, `5173`, `8000`, `8080`, `8501`. Container env vars default dev servers to `0.0.0.0` (`HOST=0.0.0.0`, `FLASK_RUN_HOST=0.0.0.0`, `STREAMLIT_SERVER_ADDRESS=0.0.0.0`, `STREAMLIT_SERVER_HEADLESS=true`). Open the printed URL in your host browser. If you run two projects at once, only free ports are published per container, so pick a free port for the second project.
 - Remove a user's saved packages with `docker volume rm devspace-user-<userId>` (list them with `docker volume ls --filter name=devspace-user-`).
 
@@ -349,11 +349,10 @@ If you plan a public server deployment, run the Node process inside an isolated 
 | `lib/projects.js`              | Per-user project storage under `D:\ide\Projects`, path/symlink validation |
 | `lib/terminal.js`              | PTY sessions, Docker container launch/cleanup, WebSocket handling         |
 | `lib/sandbox.js`               | Docker preflight, venv creation, friendly errors, stale cleanup           |
-| `lib/runner.js`                | POSIX run commands for JavaScript, Python, Rust, Go                       |
 | `lib/local-origin.js`          | Localhost-only Origin/Host validation                                     |
 | `routes/auth.js`               | Register, login, logout, auth status endpoints                            |
 | `routes/projects.js`           | Project, folder, file, venv creation, and live file-watch API             |
-| `routes/run.js`                | Terminal creation and editor Run endpoints                                |
+| `routes/run.js`                | Terminal session creation endpoint                                        |
 | `sandbox/Dockerfile`           | Sandbox image with four language runtimes                                 |
 | `sandbox/bashrc`               | Sandbox shell aliases, history, and live working-directory prompt         |
 | `views/login.html`             | Sign-in screen served only to unauthenticated visitors                    |

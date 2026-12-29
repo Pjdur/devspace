@@ -54,59 +54,6 @@ body {
     flex-shrink: 0;
 }
 
-.run-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    height: 30px;
-    padding: 0 14px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    background: var(--accent);
-    color: var(--accent-text);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.12s ease;
-}
-
-.run-button:hover:not(:disabled) {
-    background: var(--accent-hover);
-}
-
-.run-button:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-
-.run-button .icon {
-    font-size: 11px;
-}
-
-.run-button .shortcut {
-    font-weight: 400;
-    font-size: 11px;
-    opacity: 0.75;
-}
-
-.language-select {
-    height: 30px;
-    min-width: 150px;
-    padding: 0 8px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--bg-elevated);
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-    outline: none;
-}
-
-.language-select:hover,
-.language-select:focus {
-    border-color: var(--accent-hover);
-}
-
 .toolbar .spacer {
     flex: 1;
 }

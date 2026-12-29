@@ -18,27 +18,6 @@
                     ><span class="brand-mark">&lt;/&gt;</span></a
                 >
                 <button
-                    id="run-button"
-                    class="run-button"
-                    type="button"
-                    disabled
-                    hidden
-                >
-                    <span class="icon">&#9654;</span><span>Run</span
-                    ><span class="shortcut">Ctrl+Enter</span>
-                </button>
-                <select
-                    id="language-select"
-                    class="language-select"
-                    aria-label="Language"
-                    hidden
-                >
-                    <option value="javascript">JavaScript</option>
-                    <option value="python">Python</option>
-                    <option value="rust">Rust</option>
-                    <option value="go">Go</option>
-                </select>
-                <button
                     id="save-button"
                     class="toolbar-button"
                     type="button"
@@ -234,10 +213,6 @@
                                         <li>
                                             <kbd>Ctrl+S</kbd> Save current file
                                         </li>
-                                        <li>
-                                            <kbd>Ctrl+Enter</kbd> Run active
-                                            file
-                                        </li>
                                     </ul>
                                 </div>
                             </div>
@@ -431,10 +406,7 @@
                 const recentProjectsEl =
                     document.getElementById("recent-projects");
                 const fileTree = document.getElementById("file-tree");
-                const runButton = document.getElementById("run-button");
                 const saveButton = document.getElementById("save-button");
-                const languageSelect =
-                    document.getElementById("language-select");
                 const saveIndicator = document.getElementById("save-indicator");
                 const terminalElement = document.getElementById("terminal");
                 const terminalPanel = document.querySelector(".output-panel");
@@ -732,8 +704,6 @@
                     workbench.hidden = !visible;
                     projectsSection.hidden = visible;
                     filesSection.hidden = !visible;
-                    runButton.hidden = !visible;
-                    languageSelect.hidden = !visible;
                     saveButton.hidden = !visible;
                     sidebar.classList.toggle("has-project", visible);
                     if (visible) {
@@ -1937,7 +1907,6 @@
                         editor.setModel(currentModel);
                         if (previousModel) previousModel.dispose();
                         editor.updateOptions({ readOnly: false });
-                        languageSelect.value = language;
                         document.getElementById(
                             "active-file-name",
                         ).textContent = filePath;
@@ -1974,7 +1943,6 @@
                                 encodeURIComponent(terminalId),
                         );
                         terminalSocket.addEventListener("open", function () {
-                            runButton.disabled = false;
                             fitTerminal();
                             terminal.focus();
                             if (pendingVenvActivation) {
@@ -1993,9 +1961,6 @@
                                 terminal.write(event.data);
                             },
                         );
-                        terminalSocket.addEventListener("close", function () {
-                            runButton.disabled = true;
-                        });
                         terminalSocket.addEventListener("error", function () {
                             terminal.write(
                                 "\r\n[Terminal connection failed]\r\n",
@@ -2014,42 +1979,8 @@
                         terminalSocket = null;
                     }
                     terminalId = null;
-                    runButton.disabled = true;
                     pendingVenvActivation = false;
                     closeTreeWatcher();
-                }
-
-                async function runCode() {
-                    if (
-                        !currentProject ||
-                        !currentFile ||
-                        !currentModel ||
-                        !terminalId
-                    ) {
-                        return;
-                    }
-                    if (!(await saveCurrentFile())) return;
-                    try {
-                        await requestJson(
-                            "/api/terminal/" +
-                                encodeURIComponent(terminalId) +
-                                "/run",
-                            {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                    language: languageSelect.value,
-                                    path: currentFile,
-                                    code: currentModel.getValue(),
-                                }),
-                            },
-                        );
-                        terminal.focus();
-                    } catch (error) {
-                        terminal.write(
-                            `\r\n[Run failed: ${error.message}]\r\n`,
-                        );
-                    }
                 }
 
                 async function promptNewProject() {
@@ -2073,7 +2004,6 @@
                     if (created) await loadProjects(created.id);
                 }
 
-                runButton.addEventListener("click", runCode);
                 saveButton.addEventListener("click", saveCurrentFile);
                 document
                     .getElementById("clear-output")
@@ -2268,10 +2198,6 @@
                     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
                     run: saveCurrentFile,
                 });
-                editor.addCommand(
-                    monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
-                    runCode,
-                );
 
                 let startY = 0;
                 let startHeight = 0;
